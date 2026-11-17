@@ -243,6 +243,19 @@ def test_distribution_losses_behavioral(device_name: str) -> None:
             cov_factor = torch.randn(batch_size, n_features, 1, device=device)
             cov_diag = torch.ones(batch_size, n_features, device=device)
             kwargs = {"cov_factor": cov_factor, "cov_diag": cov_diag}
+        elif cls_name == "MarginalizedNuisanceGaussianNLLLoss":
+            loss = loss_cls()
+            n = 8
+            y_pred = torch.randn(batch_size, n, device=device)
+            target = y_pred.detach() + 0.05 * torch.randn(batch_size, n, device=device)
+            basis = torch.stack(
+                (
+                    torch.ones(n, device=device),
+                    torch.linspace(-1, 1, n, device=device),
+                ),
+                dim=-1,
+            )
+            kwargs = {"precision": torch.ones(batch_size, n, device=device), "basis": basis}
         elif cls_name == "EvidentialRegressionLoss":
             loss = loss_cls()
             # gamma, nu, alpha, beta. nu, alpha, beta must be positive.

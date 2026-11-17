@@ -297,7 +297,7 @@ PY
     log "WARN: HF_TOKEN unset; TabPFN 9 (gated) and TabICL rows will fail"
   fi
 
-  TABULAR_SUITES="conformal,bayesian_linear,sklearn_baselines,distributional_bins,calibration,tweedie,ensembles,foundation_model,robust_regression,uq,pzflow_parity,likelihoods,censored,eiv,r2c_conformal,ppi"
+  TABULAR_SUITES="conformal,bayesian_linear,sklearn_baselines,distributional_bins,calibration,tweedie,ensembles,foundation_model,robust_regression,uq,likelihoods,censored,eiv,r2c_conformal,ppi"
   for seed in $SEEDS; do
     run_bench pixi_run python tools/leaderboard_regression.py --seed "$seed" \
       --suites "$TABULAR_SUITES" \

@@ -299,7 +299,6 @@ class DensityParitySuite(HarnessRunner):
             "mt_scm20d",
             "energy_efficiency",
             "california_housing",
-            "pzflow_galaxies",
             "synthetic_multitarget_big",
         ]
 

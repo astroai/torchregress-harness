@@ -32,14 +32,13 @@ how to install / re-pin them.
 | **timm** | `https://github.com/huggingface/pytorch-image-models` (PyPI `timm`) | PyPI latest (no git pin; `timm_resnet18` row is unpretrained) | — | timm backbone for `timm_resnet18+GaussianNLL` (image suite); version self-reported via `LibraryVersion` |
 | **lifelines** | PyPI `lifelines` | PyPI latest | — | `lifelines_LogNormalAFT` comparator (tabular censored suite) |
 | **engression** | PyPI `engression` | `1.1.0` | — | Official Engression distributional-regression package (Shen & Meinshausen, JRSS-B 2024); `engression_parity` rows, torch-based and GPU-capable |
-| **TabM** | PyPI `tabm` | `0.0.3` | — | Official TabM (ICLR 2025) point/NLL baseline for `pz_challenge`; needs `rtdl_num_embeddings` |
 | **crepes** | PyPI `crepes` | PyPI latest | — | `crepes_CQR` comparator (distributional_bins) + conformal suite |
 | **ppi-python** | PyPI `ppi-python` (`ppi_py`, Angelopoulos et al.) | `0.2.3` | — | Official PPI package: `PPI_py_Mean/Quantile` comparator rows (ppi suite) |
 | **survset** | PyPI `survset` (Drysdale 2022) | PyPI latest | — | SurvSet time-to-event repository loader (`survset_hdfail` real survival data) |
 | **folktables** | PyPI `folktables` (Ding et al., NeurIPS 2021) | `0.0.12` | — | ACS PUMS loader (`folktables_income`, `folktables_decile` modern benchmarks) |
 | **openpyxl** | PyPI `openpyxl` | PyPI latest | — | xlsx reader for UCI Energy Efficiency (`energy_efficiency`) |
-| **h5py** | PyPI `h5py` | PyPI latest | — | HDF5 reader for GalaxiesML photometry (`galaxiesml_eiv`) |
-| **pzflow** | `https://github.com/jfcrenshaw/pzflow` (branch `main`) | `bf9c70d6d1` | 2026-10-13 | JAX conditional flows + bundled photo-z galaxies (`pzflow_NSF`, `pzflow_galaxies`, `density_parity`); 4.0.0, smoke-tested |
+| **h5py** | PyPI `h5py` | PyPI latest | — | HDF5 reader for staged image/point datasets |
+| **pzflow** | `https://github.com/jfcrenshaw/pzflow` (branch `main`) | `bf9c70d6d1` | 2026-10-13 | JAX conditional flows used as an external flow comparator in `density_parity`/`sbi_parity`; 4.0.0, smoke-tested |
 | **sbibm** | PyPI `sbibm` (Lueckmann et al., NeurIPS 2021, `--no-deps` + pyro-ppl/future) | `1.1.0` | — | SBI tasks, reference posteriors/C2ST, and held-out simulator draws for SBC (`two_moons`, `slcp`, Gaussian Linear/Mixture, Bernoulli GLM). Draws are frozen to `$TORCHREGRESS_HARNESS_CACHE/sbibm/` on first use (`tools/freeze_sbibm.py`); later runs never import sbibm |
 | **sbi** | `https://github.com/sbi-dev/sbi` (branch `main`) | `29af137501` | 2026-10-06 (still `main` HEAD on 2026-10-13) | Latest git, ahead of PyPI 0.27.0: amortized NPE (NSF/MAF/MDN), FMPE, NPSE comparators and SBC/TARP diagnostics (`sbi_parity`). `main` rejects estimator options a model does not use, so the suite passes per-model options |
 | **econml** | PyPI `econml` (Microsoft) | PyPI latest | — | DRLearner causal comparator (`EconML_DRLearner`) |

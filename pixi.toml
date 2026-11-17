@@ -47,11 +47,11 @@ pyyaml = "*"
 scoringrules = ">=0.11.0,<0.12"
 properscoring = ">=0.1,<0.2"
 hypothesis = ">=6.168.5,<7"
-# n(z) loader test (tests/test_nz_challenge_loader.py) writes tiny HDF5 files.
+# HDF5 readers (GalaxiesML cutouts, NYU depth). Kept in this env so the lock stays valid.
 h5py = ">=3.10"
 
 [feature.test.pypi-dependencies]
-# pz_challenge TabM rows; tests/test_pz_challenge_suite.py records its version.
+# Unused after the photo-z TabM rows moved to torchz. Kept so pixi.lock stays valid.
 tabm = ">=0.0.3,<0.1"
 
 [pypi-dependencies]

@@ -1,6 +1,6 @@
 {
   "torchregress_version": "0.3.0",
-  "torchregress_commit": "309b55c",
+  "torchregress_commit": "1e5aae8",
   "modules": {
     "losses": {
       "AFTLoss": {
@@ -28,10 +28,7 @@
       },
       "BalancedMSEBMC": {
         "suites": [
-          "imbalanced_representation",
-          "nz_challenge",
-          "pz_cp",
-          "pz_removal"
+          "imbalanced_representation"
         ],
         "status": "covered",
         "reason": ""
@@ -72,10 +69,7 @@
           "fm_multitarget",
           "fm_uq_scenarios",
           "foundation_model",
-          "nz_challenge",
           "photoz_imaging",
-          "pz_cp",
-          "pz_removal",
           "sklearn_baselines",
           "stress_matrix",
           "uq",
@@ -119,9 +113,6 @@
           "conformal",
           "fm_multitarget",
           "fm_uq_scenarios",
-          "nz_challenge",
-          "pz_cp",
-          "pz_removal",
           "uq",
           "uq_layer"
         ],
@@ -140,9 +131,6 @@
           "conformal",
           "fm_multitarget",
           "fm_uq_scenarios",
-          "nz_challenge",
-          "pz_cp",
-          "pz_removal",
           "uq_layer"
         ],
         "status": "covered",
@@ -281,9 +269,6 @@
       "DensityWeightedLoss": {
         "suites": [
           "image_robust",
-          "nz_challenge",
-          "pz_cp",
-          "pz_removal",
           "stress_matrix"
         ],
         "status": "covered",
@@ -341,10 +326,7 @@
           "age_regression",
           "depth_estimation",
           "distributional_bins",
-          "nz_challenge",
-          "photoz_imaging",
-          "pz_cp",
-          "pz_removal"
+          "photoz_imaging"
         ],
         "status": "covered",
         "reason": ""
@@ -443,10 +425,7 @@
           "keypoint_regression",
           "likelihoods",
           "multivariate_intervals",
-          "nz_challenge",
           "photoz_imaging",
-          "pz_cp",
-          "pz_removal",
           "semi_supervised",
           "sklearn_baselines",
           "stress_matrix",
@@ -468,9 +447,6 @@
       "InputNoiseAugmentationLoss": {
         "suites": [
           "eiv",
-          "nz_challenge",
-          "pz_cp",
-          "pz_removal",
           "stress_matrix"
         ],
         "status": "covered",
@@ -534,15 +510,17 @@
         "status": "covered",
         "reason": ""
       },
+      "LinearNuisanceMarginal": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "result container returned by a covered estimator; not called directly"
+      },
       "LocalConformal": {
         "suites": [
           "conformal",
           "fm_multitarget",
           "fm_uq_scenarios",
           "image_conformal",
-          "nz_challenge",
-          "pz_cp",
-          "pz_removal",
           "uq_layer"
         ],
         "status": "covered",
@@ -593,6 +571,11 @@
         "status": "covered",
         "reason": ""
       },
+      "MarginalizedNuisanceGaussianNLLLoss": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "Gaussian NLL with a linear nuisance integrated out; no harness suite yet"
+      },
       "MixtureDensityLoss": {
         "suites": [
           "age_regression",
@@ -607,10 +590,7 @@
           "likelihoods",
           "multivariate_intervals",
           "noise_aware_density",
-          "nz_challenge",
           "photoz_imaging",
-          "pz_cp",
-          "pz_removal",
           "sbi_parity",
           "uq_shift"
         ],
@@ -643,10 +623,7 @@
           "fm_uq_scenarios",
           "image_conformal",
           "multivariate_intervals",
-          "nz_challenge",
           "photoz_imaging",
-          "pz_cp",
-          "pz_removal",
           "r2c_conformal",
           "robust_regression",
           "sklearn_baselines",
@@ -739,11 +716,7 @@
           "likelihoods",
           "multivariate_intervals",
           "noise_aware_density",
-          "nz_challenge",
           "photoz_imaging",
-          "pz_cp",
-          "pz_removal",
-          "pzflow_parity",
           "sbi_parity"
         ],
         "status": "covered",
@@ -960,9 +933,6 @@
           "fm_multitarget",
           "fm_uq_scenarios",
           "image_conformal",
-          "nz_challenge",
-          "pz_cp",
-          "pz_removal",
           "uq_layer"
         ],
         "status": "covered",
@@ -988,6 +958,11 @@
         ],
         "status": "covered",
         "reason": ""
+      },
+      "StructuralSimilarity1dLoss": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "1-D structural similarity loss; no sequence-similarity suite yet"
       },
       "StudentTLoss": {
         "suites": [
@@ -1110,11 +1085,8 @@
           "fm_uq_scenarios",
           "label_shift",
           "missing_data",
-          "nz_challenge",
           "ordinal",
           "ppi",
-          "pz_cp",
-          "pz_removal",
           "robust_regression",
           "sklearn_baselines",
           "streaming_tta",
@@ -1172,8 +1144,7 @@
         "suites": [
           "distributional_bins",
           "likelihood_ratio",
-          "multivariate_intervals",
-          "pzflow_parity"
+          "multivariate_intervals"
         ],
         "status": "covered",
         "reason": ""
@@ -1216,11 +1187,7 @@
           "likelihoods",
           "multivariate_intervals",
           "noise_aware_density",
-          "nz_challenge",
           "photoz_imaging",
-          "pz_cp",
-          "pz_removal",
-          "pzflow_parity",
           "sbi_parity"
         ],
         "status": "covered",
@@ -1245,6 +1212,11 @@
         "suites": [],
         "status": "allowlisted",
         "reason": "functional twin of DiscreteWasserstein1Loss (covered in ordinal)"
+      },
+      "effective_precision": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "variance model 1/precision + eta^2 model^2 used by the Student-t NLL; no suite scores it"
       },
       "expectile_loss": {
         "suites": [],
@@ -1285,6 +1257,11 @@
         "status": "allowlisted",
         "reason": "shape helper for LowRankGaussianLoss heads (covered in multivariate_intervals)"
       },
+      "marginalize_linear_nuisance": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "exact linear-nuisance marginal used by MarginalizedNuisanceGaussianNLLLoss; no suite yet"
+      },
       "neural_ratio_logits": {
         "suites": [
           "likelihood_ratio"
@@ -1320,7 +1297,6 @@
         "suites": [
           "distributional_bins",
           "multivariate_intervals",
-          "pzflow_parity",
           "sbi_parity"
         ],
         "status": "covered",
@@ -1364,6 +1340,21 @@
         "status": "allowlisted",
         "reason": "functional twin of SQRLoss (covered)"
       },
+      "structural_similarity_1d": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "functional 1-D SSIM used by StructuralSimilarity1dLoss; no suite yet"
+      },
+      "student_t_efficiency": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "Student-t location efficiency used to set IRLS weights; no suite scores it"
+      },
+      "student_t_nll": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "Student-t NLL with known precision; StudentTLoss is the covered class"
+      },
       "symmetric_spd_matrix_sqrt": {
         "suites": [],
         "status": "allowlisted",
@@ -1403,8 +1394,7 @@
       },
       "EnergyScore": {
         "suites": [
-          "multivariate_intervals",
-          "pzflow_parity"
+          "multivariate_intervals"
         ],
         "status": "covered",
         "reason": ""
@@ -1438,7 +1428,6 @@
           "fm_multitarget",
           "fm_uq_scenarios",
           "photoz_imaging",
-          "pzflow_parity",
           "r2c_conformal",
           "streaming_tta",
           "uq_layer"
@@ -1585,11 +1574,9 @@
         "reason": ""
       },
       "conditional_density_estimation_loss": {
-        "suites": [
-          "pzflow_parity"
-        ],
-        "status": "covered",
-        "reason": ""
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "composite density helper; the flow and MDN losses it wraps are covered"
       },
       "consistency_error": {
         "suites": [],
@@ -1642,8 +1629,7 @@
       "energy_score": {
         "suites": [
           "multivariate_intervals",
-          "noise_aware_density",
-          "pzflow_parity"
+          "noise_aware_density"
         ],
         "status": "covered",
         "reason": ""
@@ -1715,11 +1701,9 @@
         "reason": "functional twin of GaussianNLLEnsemble (covered in ensembles)"
       },
       "highest_posterior_density_coverage": {
-        "suites": [
-          "pzflow_parity"
-        ],
-        "status": "covered",
-        "reason": ""
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "HPD coverage helper; density suites score interval coverage directly"
       },
       "highest_posterior_density_level": {
         "suites": [],
@@ -1868,10 +1852,7 @@
       "pit_cvm": {
         "suites": [
           "multi_source",
-          "noise_aware_density",
-          "nz_challenge",
-          "pz_cp",
-          "pz_removal"
+          "noise_aware_density"
         ],
         "status": "covered",
         "reason": ""
@@ -1925,7 +1906,6 @@
           "censored",
           "censored_imaging",
           "noise_aware_density",
-          "nz_challenge",
           "ordinal",
           "ppi",
           "tweedie"
@@ -2365,6 +2345,26 @@
         "status": "allowlisted",
         "reason": "guide network built inside VIDSRegressor (covered in ensembles)"
       },
+      "BatchedIRLSFitConfig": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "configuration dataclass consumed by a covered estimator; no behaviour to score"
+      },
+      "BatchedIRLSFitResult": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "result container returned by a covered estimator; not called directly"
+      },
+      "BatchedIRLSProblem": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "problem container for batched_iteratively_reweighted_fit; no behaviour of its own"
+      },
+      "BatchedIRLSStep": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "per-iteration record inside BatchedIRLSFitResult; no behaviour of its own"
+      },
       "ContinuousGroupDRO": {
         "suites": [
           "imbalanced_representation"
@@ -2451,6 +2451,11 @@
         "status": "allowlisted",
         "reason": "typing Protocol for iteratively_reweighted_fit callbacks (robust_regression uses the IRLSCallbacks adapter); no behaviour"
       },
+      "IRLSRowStatus": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "row-status enum returned by batched IRLS; no behaviour of its own"
+      },
       "IVON": {
         "suites": [
           "ensembles"
@@ -2493,6 +2498,11 @@
         ],
         "status": "covered",
         "reason": ""
+      },
+      "NormalEquationsSolution": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "result container returned by a covered estimator; not called directly"
       },
       "RegressionCalibration": {
         "suites": [
@@ -2543,6 +2553,11 @@
         "status": "covered",
         "reason": ""
       },
+      "batched_iteratively_reweighted_fit": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "batched IRLS for many independent rows; no harness suite yet"
+      },
       "build_decoder_mlp": {
         "suites": [
           "eiv_estimators"
@@ -2573,6 +2588,11 @@
         "suites": [],
         "status": "allowlisted",
         "reason": "environment sampler used inside VIDSRegressor (covered)"
+      },
+      "solve_normal_equations": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "bounded normal-equation solver used by batched IRLS; no suite calls it directly"
       }
     },
     "test_time": {
@@ -2845,7 +2865,6 @@
       },
       "PPIConfig": {
         "suites": [
-          "nz_challenge",
           "ppi"
         ],
         "status": "covered",
@@ -2923,7 +2942,6 @@
       },
       "ppi_mean_ci": {
         "suites": [
-          "nz_challenge",
           "ppi"
         ],
         "status": "covered",
@@ -2945,7 +2963,6 @@
       },
       "ppi_quantile_ci": {
         "suites": [
-          "nz_challenge",
           "ppi"
         ],
         "status": "covered",
@@ -3123,8 +3140,7 @@
       "MarginalContrastiveDensity": {
         "suites": [
           "distributional_bins",
-          "multivariate_intervals",
-          "pzflow_parity"
+          "multivariate_intervals"
         ],
         "status": "covered",
         "reason": ""
@@ -3237,12 +3253,12 @@
     }
   },
   "summary": {
-    "exports": 445,
-    "covered": 300,
-    "allowlisted": 145,
+    "exports": 461,
+    "covered": 298,
+    "allowlisted": 163,
     "uncovered": 0,
-    "unique_names": 444,
-    "unique_covered": 299
+    "unique_names": 460,
+    "unique_covered": 297
   },
   "stale_allowlist": []
 }

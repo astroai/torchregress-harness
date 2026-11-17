@@ -8,7 +8,7 @@
 The 3-transform ``[64, 64]`` coupling networks, Adam at ``config.lr`` and
 ``config.batch_size`` match the plain flow rows, so only the recipe differs.
 Targets must already be standardised by the caller (the harness runner does so
-by default; ``pzflow_parity`` standardises explicitly).
+by default).
 """
 
 from __future__ import annotations

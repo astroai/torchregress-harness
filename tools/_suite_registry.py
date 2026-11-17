@@ -45,19 +45,9 @@ from suites.tabular.missing_data import MissingDataSuite
 from suites.tabular.multi_source import MultiSourceSuite
 from suites.tabular.multivariate_intervals import MultivariateIntervalsSuite
 from suites.tabular.noise_aware_density import NoiseAwareDensitySuite
-from suites.tabular.nz_challenge import NZChallengeSuite
 from suites.tabular.ordinal import OrdinalSuite
 from suites.tabular.orthogonal_inference import OrthogonalInferenceSuite
 from suites.tabular.ppi import PPISuite
-from suites.tabular.pz_challenge import (
-    PZChallengeSuite,
-    PZCoreSuite,
-    PZCPExtendedSuite,
-    PZExtendedSuite,
-    PZFlowSuite,
-)
-from suites.tabular.pz_robustness import PZOODSuite, PZRemovalSuite
-from suites.tabular.pzflow_parity import PzflowParitySuite
 from suites.tabular.r2c_conformal import R2CConformalSuite
 from suites.tabular.robust_regression import RobustRegressionSuite
 from suites.tabular.sbi_parity import SBIParitySuite
@@ -113,17 +103,8 @@ ALL_SUITES: dict[str, type[HarnessRunner]] = {
     "engression_parity": EngressionParitySuite,
     "eiv": EIVSuite,
     "eiv_estimators": EIVEstimatorsSuite,
-    "pz_challenge": PZChallengeSuite,
-    "pz_core": PZCoreSuite,
-    "pz_extended": PZExtendedSuite,
-    "pz_flow": PZFlowSuite,
-    "nz_challenge": NZChallengeSuite,
     "noise_aware_density": NoiseAwareDensitySuite,
     "multi_source": MultiSourceSuite,
-    "pz_cp": PZCPExtendedSuite,
-    "pz_ood": PZOODSuite,
-    "pz_removal": PZRemovalSuite,
-    "pzflow_parity": PzflowParitySuite,
     "density_parity": DensityParitySuite,
     "image_density_parity": ImageDensityParitySuite,
     "r2c_conformal": R2CConformalSuite,

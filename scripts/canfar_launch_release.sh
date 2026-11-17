@@ -121,8 +121,6 @@ set_env_args() {
   # env values and Skaha rejects some characters (a filter with spaces, '$' or
   # nested groups got HTTP 400 on 2026-10-14). skaha_release.sh decodes it.
   [ -n "${JOB_FILTER:-}" ] && ENV_ARGS+=(-e "JOB_FILTER_HEX=$(printf '%s' "$JOB_FILTER" | od -An -tx1 | tr -d ' \n')")
-  [ -n "${TORCHREGRESS_NZ_CHALLENGE_DIR:-}" ] && ENV_ARGS+=(-e "TORCHREGRESS_NZ_CHALLENGE_DIR=$TORCHREGRESS_NZ_CHALLENGE_DIR")
-  [ -n "${PZ_METHODS:-}" ] && ENV_ARGS+=(-e "TORCHREGRESS_PZ_METHODS=$PZ_METHODS")
   [ -n "${DENSITY_METHODS:-}" ] && ENV_ARGS+=(-e "TORCHREGRESS_DENSITY_METHODS=$DENSITY_METHODS")
   [ -n "${NOISE_METHODS:-}" ] && ENV_ARGS+=(-e "TORCHREGRESS_NOISE_METHODS=$NOISE_METHODS")
   [ -n "${NFM_ARCH:-}" ] && ENV_ARGS+=(-e "TORCHREGRESS_NFM_ARCH=$NFM_ARCH")
@@ -131,7 +129,6 @@ set_env_args() {
   [ -n "${NFM_NLL_WEIGHT:-}" ] && ENV_ARGS+=(-e "TORCHREGRESS_NFM_NLL_WEIGHT=$NFM_NLL_WEIGHT")
   [ -n "${NFM_TARFLOW_LAYERS:-}" ] && ENV_ARGS+=(-e "TORCHREGRESS_NFM_TARFLOW_LAYERS=$NFM_TARFLOW_LAYERS")
   [ -n "${HARNESS_CACHE:-}" ] && ENV_ARGS+=(-e "TORCHREGRESS_HARNESS_CACHE=$HARNESS_CACHE")
-  [ -n "${PZ_CHALLENGE_DIR:-}" ] && ENV_ARGS+=(-e "TORCHREGRESS_PZ_CHALLENGE_DIR=$PZ_CHALLENGE_DIR")
   return 0
 }
 DRY=()

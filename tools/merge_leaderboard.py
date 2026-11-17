@@ -5,7 +5,7 @@ H3 regeneration produced:
     conformal block, which was wiped by a since-fixed NameError, and with five
     inline-row suites lacking the SyntheticFallback provenance column)
     results/latest/_rerun_suites6.json : single consolidated rerun of
-    conformal/eiv/calibration/pzflow_parity/r2c_conformal/distributional_bins
+    conformal/eiv/calibration/r2c_conformal/distributional_bins
     on fully fixed code (crepes `confidence` kwarg, RC fit/transform, RC
     branches computing X_cal_test, provenance column present)
 
@@ -31,7 +31,6 @@ RERUN_SUITES = {
     "conformal",
     "eiv",
     "calibration",
-    "pzflow_parity",
     "r2c_conformal",
     "distributional_bins",
 }

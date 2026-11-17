@@ -111,23 +111,6 @@ GPU, real counts (no synthetic fallback), `bbbc_cellcount`:
 
 ## Real tabular data
 
-### EIV/LatentNN methods on HSC photo-z EIV (`photoz_eiv`)
-
-| method | RMSE | MAE | R² | Attenuation | train s |
-|---|--:|--:|--:|--:|--:|
-| NoiseAware | **0.063** | **0.035** | **0.988** | 0.986 | 92 |
-| MSE | 0.124 | 0.073 | 0.953 | 0.950 | 33 |
-| EnsembleEIV | 0.150 | 0.096 | 0.932 | 1.009 | 56 |
-| InputNoiseBinnedPDF | 0.150 | 0.087 | 0.932 | 0.905 | 57 |
-| RC | 0.152 | 0.096 | 0.930 | 0.933 | 49 |
-| InputNoiseMC | 0.160 | 0.098 | 0.922 | 0.898 | 54 |
-| MSE_WarmupMC | 0.167 | 0.090 | 0.915 | 0.905 | 106 |
-| FunctionalEIV | 0.175 | 0.108 | 0.907 | 0.858 | 151 |
-| SIMEX | 0.267 | 0.184 | 0.783 | 1.085 | 1182 |
-| ODR | 0.372 | 0.335 | 0.577 | 0.594 | 557 |
-| SciPyODR (external) | 3.949 | 3.184 | −46.5 | 0.805 | 6 |
-| TLS / TLS_Init+FunctionalEIV | skipped (ill-conditioned design) | | | | |
-
 ### FrEIA cINN vs conditional density estimators on real tabular data
 
 | dataset | method | RMSE | NLL | CRPS | train s |
@@ -371,84 +354,6 @@ BMC is the best non-DRO method on California housing worst-region error and tail
 RMSE, while GroupDRO remains best on worst-group MAE. RankSim is neutral under
 this shared-budget setting. These are single-seed results, not a ranking.
 
-## LSST DESC PZ Data Challenge (GPU)
-
-Run `release_20261019_0003`, harness `022e73b`, torchregress `2a99f4c`.
-Official task-set-1 training files, 20% held-out split (the official test
-labels are not public), `device=cuda`, `EPOCHS=60`.
-
-**Cardinal 10yr, N=100000 (held-out 20%)**
-
-| method | RMSE | NLL | CRPS | Cov90 | sigma_NMAD | outlier>0.15 | train s |
-|---|--:|--:|--:|--:|--:|--:|--:|
-| MSE_MLP | 0.0255 | — | — | — | 0.0119 | 0.00075 | 18 |
-| GaussianNLL_MLP | 0.0369 | −2.583 | 0.0118 | 0.900 | 0.0107 | 0.00160 | 25 |
-| MDN_K3 | 0.0311 | −2.431 | 0.0108 | 0.892 | 0.0101 | 0.00115 | 30 |
-| Quantile_MLP | 0.0302 | — | — | 0.908 | 0.0106 | 0.00095 | 24 |
-| NormalizingFlow | **0.0199** | **−2.704** | **0.00974** | 0.860 | **0.00960** | **0.00030** | 2735 |
-| TabM_MSE | 0.0236 | — | — | — | 0.0106 | 0.00060 | 31 |
-| TabM_GaussianNLL | 0.0363 | −2.668 | 0.0109 | 0.912 | 0.00985 | 0.00160 | 33 |
-| TabM_SplitCP | 0.0236 | — | — | 0.890 | 0.0106 | 0.00060 | 56 |
-
-**Flagship 10yr, N=100000**
-
-| method | RMSE | NLL | CRPS | Cov90 | sigma_NMAD | outlier>0.15 | train s |
-|---|--:|--:|--:|--:|--:|--:|--:|
-| MSE_MLP | 0.0271 | — | — | — | 0.0118 | 0.0002 | 18 |
-| GaussianNLL_MLP | 0.0345 | −2.430 | 0.0122 | 0.889 | 0.0113 | 0.00065 | 24 |
-| MDN_K3 | 0.0322 | −2.566 | 0.0114 | 0.886 | 0.0109 | 0.00045 | 29 |
-| Quantile_MLP | 0.0282 | — | — | 0.865 | 0.0114 | 0.0002 | 23 |
-| NormalizingFlow | **0.0209** | **−2.635** | **0.0103** | 0.872 | **0.0101** | **0.0002** | 2706 |
-| TabM_MSE | 0.0261 | — | — | — | 0.0110 | 0.0002 | 31 |
-| TabM_GaussianNLL | 0.0445 | −2.539 | 0.0124 | 0.907 | 0.0111 | 0.00095 | 33 |
-| TabM_SplitCP | 0.0261 | — | — | 0.896 | 0.0110 | 0.0002 | 56 |
-
-**1yr simulations (N=100000 each)**
-
-| dataset | method | RMSE | NLL | CRPS | Cov90 | sigma_NMAD | outlier |
-|---|---|--:|--:|--:|--:|--:|--:|
-| cardinal 1yr | MSE_MLP | 0.0415 | — | — | — | 0.0177 | 0.0031 |
-| cardinal 1yr | NormalizingFlow | 0.0399 | **−2.190** | **0.0166** | 0.855 | **0.0147** | 0.0021 |
-| cardinal 1yr | TabM_MSE | 0.0394 | — | — | — | 0.0159 | 0.0029 |
-| cardinal 1yr | TabM_GaussianNLL | 0.0504 | −2.142 | 0.0193 | 0.924 | 0.0159 | 0.0057 |
-| flagship 1yr | MSE_MLP | 0.0408 | — | — | — | 0.0196 | 0.0021 |
-| flagship 1yr | NormalizingFlow | 0.0401 | **−2.082** | **0.0187** | 0.867 | 0.0167 | 0.0021 |
-| flagship 1yr | TabM_MSE | **0.0400** | — | — | — | 0.0177 | 0.0023 |
-
-**Task sets 2–4 (held-out 20% of official training; N=100000)**
-
-| dataset | method | RMSE | NLL | CRPS | Cov90 | sigma_NMAD | outlier |
-|---|---|--:|--:|--:|--:|--:|--:|
-| task2 cardinal | NormalizingFlow | **0.0330** | **−2.448** | **0.0133** | 0.872 | **0.0119** | 0.0013 |
-| task2 cardinal | TabM_MSE | 0.0381 | — | — | — | 0.0132 | 0.0027 |
-| task2 flagship | NormalizingFlow | **0.0287** | **−2.381** | **0.0141** | 0.877 | **0.0122** | 0.0006 |
-| task2 flagship | TabM_MSE | 0.0297 | — | — | — | 0.0128 | 0.0006 |
-| task3 cardinal | NormalizingFlow | **0.0341** | **−2.655** | **0.0113** | 0.863 | **0.0084** | 0.0017 |
-| task3 cardinal | TabM_MSE | 0.0371 | — | — | — | 0.0099 | 0.0037 |
-| task3 flagship | NormalizingFlow | **0.0217** | **−2.623** | **0.0106** | 0.844 | **0.0084** | 0.0002 |
-| task3 flagship | TabM_MSE | 0.0295 | — | — | — | 0.0096 | 0.0007 |
-| task4 flagship | NormalizingFlow | **0.0394** | **−2.575** | **0.0125** | 0.900 | **0.0081** | 0.0022 |
-| task4 flagship | TabM_MSE | 0.0440 | — | — | — | 0.0111 | 0.0034 |
-| task4 cardinal | NormalizingFlow | 0.0654 | −2.252 | 0.0164 | 0.845 | 0.0090 | 0.0066 |
-| task4 cardinal | TabM_MSE | 0.0597 | — | — | — | 0.0121 | 0.0082 |
-
-Task set 4 cardinal is a documented blend-heavy stress case; its quantile head
-crossed its 5/95% quantiles on some rows in the first pass. The suite now sorts
-quantiles before forming intervals and the rerun completed (quantile RMSE 0.0704,
-NLL/CRPS not defined for that head). The general pattern holds: NSF is the best
-p(z)/sigma_NMAD model, TabM the fast point model.
-
-The TabM Gaussian-NLL row on cardinal 1yr initially hit numerical overflow
-(`log_variance` → NaN); the suite now clamps the log-variance to [−20, 20], and
-the rerun reported the valid row above. No NaN row is reported as a result.
-
-The NSF gives the best point RMSE, NLL, CRPS and sigma_NMAD on both 10yr
-simulations, but costs ~45 min on 100k; TabM is ~30 s and nearly as accurate
-(RMSE 0.024/0.026), so it is the practical default when training time matters.
-TabM Gaussian NLL is the best fast calibrated interval row. These are
-strong internal numbers; they are **not** an official leaderboard result
-because the challenge test labels are withheld.
-
 ## Robust relaunch of failed jobs
 
 The hung fleet jobs were relaunched with a bounded `JOB_TIMEOUT` (45–90 min),
@@ -456,12 +361,7 @@ The hung fleet jobs were relaunched with a bounded `JOB_TIMEOUT` (45–90 min),
 and continues after a timeout instead of blocking its shard.
 
 - **EIV run `release_20261018_1746`** — all six synthetic `eiv` designs, all
-  three `eiv_estimators` designs and `flow_eiv` completed. `photoz_eiv`
-  completed in the relaunch (`release_20261018_2203`): `NoiseAware` wins
-  (RMSE 0.063) over MSE 0.124 and the classic EIV/ODR/SIMEX variants, a useful
-  caution that real photometric noise is not a clean linear-EIV problem.
-  `galaxiesml_eiv` did not complete (3 GB HDF5 download/training stalled past
-  the 90 min budget) and is not claimed. Full recommendations:
+  three `eiv_estimators` designs and `flow_eiv` completed. Full recommendations:
   [`EIV_IMBALANCED_WORTHINESS.md`](EIV_IMBALANCED_WORTHINESS.md).
 - **Image run `release_20261018_1747`** — 27/31 artifacts. The heavy NYU/KITTI
   and Shanghai crowd jobs now complete or return cleanly; all rows report

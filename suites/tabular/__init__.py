@@ -15,7 +15,6 @@ from .distributional_bins import DistributionalBinsSuite
 from .ensembles import EnsemblesSuite
 from .foundation_model import FoundationModelSuite
 from .multivariate_intervals import MultivariateIntervalsSuite
-from .pzflow_parity import PzflowParitySuite
 from .robust_regression import RobustRegressionSuite
 from .sklearn_baselines import SklearnBaselinesSuite
 from .stress_matrix import StressMatrixSuite
@@ -30,7 +29,6 @@ __all__ = [
     "EnsemblesSuite",
     "FoundationModelSuite",
     "MultivariateIntervalsSuite",
-    "PzflowParitySuite",
     "RobustRegressionSuite",
     "SklearnBaselinesSuite",
     "StressMatrixSuite",

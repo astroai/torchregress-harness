@@ -61,4 +61,4 @@ def test_group_job_counts() -> None:
     """Job counts quoted in RELEASE_0.3_STATUS.md (update both together)."""
     counts = {g: len(jobs(g)) for g in ("tabular", *GROUPS)}
     assert len(jobs("tabular_big")) == 6
-    assert counts == {"tabular": 259, "sbi": 5, "fm": 14, "image": 31}
+    assert counts == {"tabular": 161, "sbi": 5, "fm": 14, "image": 31}

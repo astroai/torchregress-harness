@@ -33,14 +33,6 @@ from suites.tabular.imbalanced_representation import ImbalancedRepresentationSui
 from suites.tabular.likelihood_ratio import LikelihoodRatioSuite
 from suites.tabular.multivariate_intervals import MultivariateIntervalsSuite
 from suites.tabular.ordinal import OrdinalSuite
-from suites.tabular.pz_challenge import (
-    PZChallengeSuite,
-    PZCoreSuite,
-    PZCPExtendedSuite,
-    PZExtendedSuite,
-)
-from suites.tabular.pz_robustness import PZOODSuite, PZRemovalSuite
-from suites.tabular.pzflow_parity import PzflowParitySuite
 from suites.tabular.r2c_conformal import R2CConformalSuite
 from suites.tabular.robust_regression import RobustRegressionSuite
 from suites.tabular.semi_supervised import SemiSupervisedSuite
@@ -67,13 +59,6 @@ ALL_SUITES = [
     DistributionalBinsSuite,
     EngressionParitySuite,
     MultivariateIntervalsSuite,
-    PZChallengeSuite,
-    PZCPExtendedSuite,
-    PZCoreSuite,
-    PZExtendedSuite,
-    PZOODSuite,
-    PZRemovalSuite,
-    PzflowParitySuite,
     CensoredSuite,
     EIVSuite,
     EIVEstimatorsSuite,
@@ -371,75 +356,6 @@ def test_split_cp_carve_then_fit_smoke_completes() -> None:
     )
 
 
-# ---------------------------------------------------------------------------
-# normflows_NSF known-bad pattern lock-in (PARITY_REPORT.md §12).
-# `normflows_NSF` is intrinsically broken on the harness's 1-D tabular target
-# (broadcast error in the normflows library when combining `num_blocks>1` with
-# `num_context_channels≠None` on single-channel input).  The PzflowParitySuite
-# short-circuits the method via its `_KNOWN_BAD` registry and emits a
-# deterministic `known-bad:` row.  This test catches a future PR that:
-#   (a) accidentally drops `normflows_NSF` from `PzflowParitySuite.methods()`,
-#   (b) removes the `_KNOWN_BAD["normflows_NSF"]` entry, or
-#   (c) re-attempts the import and emits a `failed:` row (which would
-#       conflate the limitation with transient environment failures).
-# ---------------------------------------------------------------------------
-
-
-def test_pzflow_parity_normflows_nsf_emits_known_bad_row() -> None:
-    from harness.runners import HarnessConfig
-
-    suite = PzflowParitySuite()
-
-    # (a) Registration lock — method remains in methods() so it always surfaces.
-    assert "normflows_NSF" in suite.methods(), (
-        "normflows_NSF must remain in PzflowParitySuite.methods() so it appears in "
-        "the leaderboard even though it never runs (known-bad pattern)."
-    )
-
-    # (b) _KNOWN_BAD registry lock — method is in the known-bad string map.
-    assert "normflows_NSF" in PzflowParitySuite._KNOWN_BAD, (
-        f"PzflowParitySuite._KNOWN_BAD must include `normflows_NSF`; "
-        f"current keys: {sorted(PzflowParitySuite._KNOWN_BAD.keys())!r}"
-    )
-
-    # (c) End-to-end row emission — the synthesized row carries the exact
-    # `Notes` string the user/leaderboard contract expects, with null metrics.
-    rows = suite.run(
-        "synthetic_cond_gaussian",
-        config=HarnessConfig(seed=42, smoke=True, epochs=1, batch_size=64),
-    )
-    nb_row = next(
-        (r for r in rows if r["Method"].endswith("/normflows_NSF")),
-        None,
-    )
-    assert nb_row is not None, "normflows_NSF row must be emitted by run()"
-
-    expected_notes_prefix = (
-        "known-bad: normflows_NSF pzflow_parity #broadcast error on 1-D tabular inputs"
-    )
-    assert nb_row["Notes"] == expected_notes_prefix, (
-        f"known-bad Notes for normflows_NSF must match exactly; got {nb_row['Notes']!r}"
-    )
-
-    # All performance metrics are null on a known-bad row (the method never ran).
-    for metric in ("Coverage", "Width", "IntervalScore", "NLL"):
-        assert nb_row.get(metric) is None, (
-            f"{metric} must be None on a known-bad row; got {nb_row.get(metric)!r}"
-        )
-
-    # None of the keys must trigger tools/leaderboard_regression._is_skipped()
-    # i.e. not "skipped", "failed", or "error" — these are reserved for transient
-    # environment failures and missing imports.
-    from tools.leaderboard_regression import _is_skipped
-
-    assert not _is_skipped(nb_row), (
-        f"known-bad rows must NOT trigger _is_skipped (would be filtered out of "
-        f"the leaderboard); got Notes={nb_row['Notes']!r}"
-    )
-
-
-# ---------------------------------------------------------------------------
-# Image suite smoke tests
 # ---------------------------------------------------------------------------
 
 

@@ -162,7 +162,6 @@ SUITE_METRICS: dict[str, tuple[str, ...]] = {
     "sbi_parity": ("C2ST", "RefLogProb", "MeanRMSE", "SBC_Coverage95", "TARP_ATC"),
     "density_parity": ("NLL", "CRPS", "ES", "Cov90_marg", "Cov90_joint", "PIT_KS"),
     "image_density_parity": ("NLL", "CRPS", "ES", "Cov90_marg", "Cov90_joint", "PIT_KS"),
-    "pzflow_parity": ("NLL", "Coverage", "Width", "IntervalScore", "EnergyScore", "PIT_KS"),
     "orthogonal_inference": ("Bias", "RMSE", "Coverage95", "CIWidth", "SEratio"),
     "tweedie": ("RMSE", "R2", "TweedieDeviance", "ZeroFracPred"),
     "likelihoods": ("NLL", "NLLGapToTruth", "LocRMSE", "ScaleRMSE", "RMSE", "CRPS"),
@@ -316,14 +315,6 @@ PAIR_RULES: tuple[PairRule, ...] = (
         ("NLL", "CRPS", "Cov90_marg"),
         "method",
         "NSF with the comparator's own defaults and trainer",
-    ),
-    PairRule(
-        ("pzflow_parity",),
-        r"torchregress_NSF",
-        ("pzflow_NSF", "normflows_NSF"),
-        ("NLL", "IntervalScore", "Coverage"),
-        "method",
-        "conditional NSF; comparator uses its default architecture and trainer",
     ),
     PairRule(
         ("orthogonal_inference",),

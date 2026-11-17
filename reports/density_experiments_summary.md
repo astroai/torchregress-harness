@@ -21,11 +21,6 @@ listed at the end.
 | E6 | NFM TARFlow-style architecture comparison | 2 synthetic | 3 × 4×60 | **CANFAR GPU** `release_20261021_1433` | [`nfm_tarflow_results.json`](nfm_tarflow_results.json) |
 | E7 | Conformalized ContrastiveFlow / CTI / Mondrian / WALDO | synthetic scalar + 2-target | 3 × 80 | **CANFAR GPU** `release_20261022_0750` | [`conformal_density_canfar_results.json`](conformal_density_canfar_results.json); local screen [`conformal_density_bench.json`](conformal_density_bench.json) |
 | E7b | WALDO + local critical-value regressor | synthetic scalar + 2-target | 3 × 80 | **CANFAR GPU** `release_20261022_0852` | [`conformal_qr_results.json`](conformal_qr_results.json) |
-| E8 | PZRecipe stage 1 on the LSST DESC PZ challenge | 16 PZ datasets | 1 × 15 | **CANFAR GPU** `release_20261020_1005` | [`pz_recipe_all_results.json`](pz_recipe_all_results.json) |
-| E9 | PZRecipe + TabM stage 2 | 16 PZ datasets | 3 × 60 | **CANFAR GPU** `release_20261020_1127` | [`pz_recipe_summary.md`](pz_recipe_summary.md), `pz_recipe_all_results_long.json` |
-| E9b | **Matched-budget** PZRecipe vs NormalizingFlow | 16 PZ datasets | 1 × 60 | **CANFAR GPU** `release_20261022_0940` | [`pz_matched_results.json`](pz_matched_results.json) |
-| E10 | Existing PZ flow comparison (cNSF vs cINN) | 8 PZ flow datasets | existing run | historical harness | [`pz_flow_summary.md`](pz_flow_summary.md) |
-| E11 | Existing PZ core heads (16 datasets) | 16 PZ datasets | existing run | historical harness | [`pz_core_summary.md`](pz_core_summary.md) |
 
 “Screening” means one seed, small synthetic data and/or local CPU; it is useful
 for code/statistics checks but not a final ranking.  All production-style tables
@@ -218,49 +213,6 @@ threshold for small synthetic calibration sets, and test QR again only with a
 larger, genuinely heteroscedastic calibration set.  The API and tests remain
 available for that experiment.
 
-## 7. PZRecipe and PZ conditional distributions (E8–E11)
-
-PZRecipe is a **binned conditional CDF** model, not a flow, but belongs in the
-conditional-density comparison.  Full table: [`pz_recipe_summary.md`](pz_recipe_summary.md).
-
-**Matched-budget run** (E9b, `release_20261022_0940`): 16 datasets, 1 seed,
-60 epochs, same split/budget, `PZRecipe` vs `NormalizingFlow` (cNSF):
-
-| Method | RMSE | median NLL | CRPS | Cov90 | σ_NMAD | train_s |
-|:--|--:|--:|--:|--:|--:|--:|
-| PZRecipe | 0.0578 | −2.0212 | 0.0195 | **0.8794** | 0.0131 | **694** |
-| NormalizingFlow | **0.0480** | **−2.2209** | **0.0174** | 0.8670 | **0.0128** | 2107 |
-
-The matched run confirms the historical picture: **NSF wins point accuracy,
-median NLL and CRPS; PZRecipe is ~3× faster and has slightly better coverage**
-(0.879 vs 0.867, still below nominal 0.90).  This is a 1-seed comparison; the
-3-seed PZRecipe/TabM table below is the separately-run E9 result.
-
-Three-seed PZRecipe/TabM (E9):
-
-| Method | RMSE | median NLL | CRPS | Cov90 | σ_NMAD | train_s |
-|:--|--:|--:|--:|--:|--:|--:|
-| PZRecipe | 0.0581 | −2.002 | 0.0196 | 0.8762 | 0.0131 | 693 |
-| PZRecipe_TabM | **0.0520** | **−2.114** | **0.0174** | 0.8702 | **0.0119** | 733 |
-
-TabM stage 2 improves PZRecipe in **48/48** dataset×seed cells on RMSE, CRPS and
-σ_NMAD.  It is still not a replacement for the mature NSF on point accuracy.
-Historical PZ flow/core summaries are E10/E11.
-
-### E10 historical PZ flow comparison (8 datasets)
-
-From [`pz_flow_summary.md`](pz_flow_summary.md), same features/budget:
-
-| Method | RMSE | NLL (winsorized) | CRPS | Cov90 | train_s |
-|:--|--:|--:|--:|--:|--:|
-| NormalizingFlow (cNSF) | 0.0482 | −1.431 | 0.0166 | 0.8691 | 2115 |
-| NormalizingFlow_cINN | 0.1932 | −2.043 | 0.0193 | 0.8806 | 896 |
-| MDN_K3 | 0.0595 | −2.221 | 0.0190 | 0.8915 | 22 |
-
-The 16-dataset PZ core run (E11) is the source of the NormalizingFlow/MDN
-numbers used in the PZRecipe comparison above; the 8-dataset table is retained
-because it isolates the cNSF vs cINN flow-family comparison.
-
 ## 8. What the experiments support
 
 1. **No single density head wins every metric.** NSF for likelihood; BPF for
@@ -275,16 +227,14 @@ because it isolates the cNSF vs cINN flow-family comparison.
 5. **Conformal fixes marginal coverage cheaply.** CTI and Mondrian are practical;
    WALDO is an alternative Wald region; conditional guarantee still needs a
    simulator or a validated conditional protocol.
-6. **NF recipes need calibration and enough budget.** PZRecipe/TabM gains need
-   long schedules; NFM/TARFlow need more work before default use.
-7. **PZRecipe is a useful binned reference, not an automatic SOTA win.**
+6. **NF recipes need calibration and enough budget.** NFM/TARFlow need more work
+   before default use.
 
 ## 9. Code map
 
 **torchregress** (sibling repository, `../../torchregress/`)
 - Flows: [`losses/nflows.py`](../../torchregress/src/torchregress/losses/nflows.py) (`NSF`, `MAF`, `RealNVP/cINN`, `BPF`, `NormalizingFlowLoss`, `ContrastiveFlowLoss`)
 - Noise-aware / binned: [`losses/noise_aware_density.py`](../../torchregress/src/torchregress/losses/noise_aware_density.py)
-- PZRecipe: [`losses/recipe.py`](../../torchregress/src/torchregress/losses/recipe.py), [`models/ft_transformer.py`](../../torchregress/src/torchregress/models/ft_transformer.py), [`models/pz_recipe.py`](../../torchregress/src/torchregress/models/pz_recipe.py)
 - CFM: [`models/flow_matching.py`](../../torchregress/src/torchregress/models/flow_matching.py)
 - NFM: [`models/normalizing_flow_map.py`](../../torchregress/src/torchregress/models/normalizing_flow_map.py)
 - Conformal: [`losses/conformal.py`](../../torchregress/src/torchregress/losses/conformal.py) (`CTI`, `ConformalizedDensity`, `ContrastiveFlowConformal`)
@@ -293,9 +243,9 @@ because it isolates the cNSF vs cINN flow-family comparison.
 - Guides: [`docs/methods/flow_matching.md`](../../torchregress/docs/methods/flow_matching.md), [`docs/methods/normalizing_flow_maps.md`](../../torchregress/docs/methods/normalizing_flow_maps.md), [`docs/methods/waldo.md`](../../torchregress/docs/methods/waldo.md), [`docs/losses/conformal.md`](../../torchregress/docs/losses/conformal.md), [`docs/losses/photo_z_recipe.md`](../../torchregress/docs/losses/photo_z_recipe.md), [`docs/guide/density_estimation_roadmap.md`](../../torchregress/docs/guide/density_estimation_roadmap.md)
 
 **torchregress-harness** (this repository)
-- Suites: [`suites/tabular/density_parity.py`](../suites/tabular/density_parity.py), [`noise_aware_density.py`](../suites/tabular/noise_aware_density.py), [`pz_challenge.py`](../suites/tabular/pz_challenge.py), [`flow_eiv.py`](../suites/tabular/flow_eiv.py), [`likelihood_ratio.py`](../suites/tabular/likelihood_ratio.py)
+- Suites: [`suites/tabular/density_parity.py`](../suites/tabular/density_parity.py), [`noise_aware_density.py`](../suites/tabular/noise_aware_density.py), [`flow_eiv.py`](../suites/tabular/flow_eiv.py), [`likelihood_ratio.py`](../suites/tabular/likelihood_ratio.py)
 - Benchmarks: [`tools/density_robustness_bench.py`](../tools/density_robustness_bench.py), [`tools/conformal_density_bench.py`](../tools/conformal_density_bench.py)
-- Reports: this file, [`modern_density_summary.md`](modern_density_summary.md), [`pz_recipe_summary.md`](pz_recipe_summary.md), [`density_robustness.md`](density_robustness.md), and the JSON artifacts above.
+- Reports: this file, [`modern_density_summary.md`](modern_density_summary.md), [`density_robustness.md`](density_robustness.md), and the JSON artifacts above.
 
 ## 10. Recommendations
 
@@ -309,8 +259,7 @@ because it isolates the cNSF vs cINN flow-family comparison.
   and PIT, not just NLL; use Mondrian groups when conditional coverage matters.
 - **Imbalanced targets:** reweighting changes the population optimum; report the
   reweighted objective separately (see `docs/losses/imbalanced.md`).
-- **PZ:** PZRecipe + TabM is a strong binned reference; compare against NSF with
-  matched seeds/budgets before claiming a win.
+
 - **Reproducibility:** shared encoder, fixed budget, multiple seeds, clean test
   set, robust medians for unstable flows, and explicit compute provenance.
 

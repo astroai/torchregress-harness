@@ -2,7 +2,7 @@
 
 * ``torchregress.models`` TabularMLP rows (``sklearn_baselines``, ``uq``, ``uq_layer``, ``conformal``),
 * ``orthogonal_inference`` RFF nuisances from ``inference.random_fourier_features``,
-* the documented NSF training recipe (``pzflow_parity``, ``distributional_bins``).
+* the documented NSF training recipe (``distributional_bins``).
 """
 
 from __future__ import annotations
@@ -15,7 +15,6 @@ from suites._tabular_mlp import LIBRARY_EPOCHS, fit_tabmlp, predict_gaussian, ta
 from suites.tabular.conformal import ConformalSuite
 from suites.tabular.distributional_bins import DistributionalBinsSuite
 from suites.tabular.orthogonal_inference import OrthogonalInferenceSuite
-from suites.tabular.pzflow_parity import PzflowParitySuite
 from suites.tabular.sklearn_baselines import SklearnBaselinesSuite
 from suites.tabular.uq import UQSuite
 
@@ -110,14 +109,6 @@ def test_nsf_recipe_helper_stops_early_and_widens_bound() -> None:
 
 
 def test_nsf_recipe_rows() -> None:
-    assert "torchregress_NSF_recipe" in PzflowParitySuite().methods()
     assert "NormalizingFlow_recipe" in DistributionalBinsSuite().methods()
-    rows = _run(
-        PzflowParitySuite(),
-        "synthetic_cond_gaussian",
-        ["torchregress_NSF", "torchregress_NSF_recipe"],
-    )
-    for m in ("torchregress_NSF", "torchregress_NSF_recipe"):
-        assert np.isfinite(rows[m]["NLL"]) and not str(rows[m]["Notes"]).startswith("failed")
     dist = _run(DistributionalBinsSuite(), "diabetes", ["NormalizingFlow_recipe"])
     assert not str(dist["NormalizingFlow_recipe"]["Notes"]).startswith("failed")

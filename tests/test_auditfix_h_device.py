@@ -8,7 +8,11 @@ from harness.devices import current_device, resolve_device, set_default_device
 
 def test_resolve_auto_without_gpu_falls_back_to_cpu() -> None:
     resolved = resolve_device("auto")
-    if not torch.cuda.is_available():
+    if torch.cuda.is_available():
+        assert resolved.type == "cuda"
+    elif getattr(torch.backends, "mps", None) is not None and torch.backends.mps.is_available():
+        assert resolved.type == "mps"
+    else:
         assert resolved.type == "cpu"
 
 

@@ -5,7 +5,7 @@ Mirrors the shape of :mod:`leaderboard_conformal` but generalizes to every
 suite registered in ``tools/_suite_registry.ALL_SUITES`` (12 suites at the time
 of writing — conformal, bayesian_linear, sklearn_baselines,
 distributional_bins, multivariate_intervals, calibration, tweedie, ensembles,
-foundation_model, robust_regression, uq, pzflow_parity).
+foundation_model, robust_regression, uq).
 
 For each (suite, dataset) cell, the script:
 
@@ -188,9 +188,8 @@ def parse_args() -> argparse.Namespace:
 def _is_skipped(row: dict[str, Any]) -> bool:
     """True when a row's Notes flag a skip/failure (per the rows-from-run() contract).
 
-    Known-bad rows (intrinsic library bugs surfaced via the ``_KNOWN_BAD``
-    registry pattern — see ``PzflowParitySuite._KNOWN_BAD`` and
-    ``PARITY_REPORT.md`` §12) are NOT skipped: they carry a deterministic
+    Known-bad rows (intrinsic library bugs surfaced via a suite ``_KNOWN_BAD``
+    registry) are NOT skipped: they carry a deterministic
     ``Notes="known-bad: …"`` prefix and are designed to surface in the
     leaderboard as a documented limitation, not as a transient failure.
     """

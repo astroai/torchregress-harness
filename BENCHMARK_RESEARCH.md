@@ -56,8 +56,7 @@ and real tabular long-tailed data.
   NYUD2/STS-B downloads and research-use licences (NYUD2 raw ~428 GB,
   IMDB-WIKI ~270 GB raw). They are not staged in this campaign; real tabular
   coverage instead uses the harness datasets `california_housing` (sklearn),
-  `diabetes` (sklearn), `photoz_eiv`/`galaxiesml_eiv` (HSC photo-z), and real
-  image suites (`bbbc_cellcount`, etc.).
+  `diabetes` (sklearn), and real image suites (`bbbc_cellcount`, etc.).
 - **cINN/FrEIA** has no canonical tabular benchmark; `freia_parity` therefore
   compares cINN, torchregress NSF and Gaussian NLL on the same real tabular
   regression splits.
@@ -111,20 +110,6 @@ a proper jackknife+/CV+ external parity row. Priority for the next harness
 iteration: **puncc** (software parity), then **conformal-tights** and the
 official **cqr** reference; `nonconformist` should stay out because of
 maintenance status.
-
-## 5b. LSST DESC Photometric Redshift Data Challenge
-
-The harness now loads the **official LSST DESC PZ Data Challenge** files for
-all four task sets and both simulations/scenarios (9-band LSST+Roman
-magnitudes/errors; `pz_challenge`, `pz_core`, `pz_cp`, `pz_extended`,
-`pz_flow`, `pz_removal`, `pz_ood`, and `nz_challenge` suites).
-The challenge test files have no public labels, so the benchmark uses a
-held-out 20% split of the official training files; this is a strong internal
-PZ benchmark, not an official leaderboard submission.
-
-Methods: torchregress MSE/Gaussian NLL/MDN/quantile/NSF heads and the official
-TabM regression/NLL baselines, with challenge diagnostics (`sigma_NMAD`,
-catastrophic-outlier fraction, bias) plus NLL/CRPS/coverage/PIT.
 
 ## 6. Next-generation regression benchmarks (2026-10-18)
 
@@ -185,7 +170,6 @@ A single multi-group headless run (`scripts/canfar_launch_release.sh`,
   `imbalanced_representation` (PRIME/ConR/GroupDRO vs MSE; synthetic + real
   `california_housing`), `freia_parity` (cINN vs NSF/GaussianNLL; real tabular),
   `calibration` (VarianceRestoring vs sklearn isotonic), `cnf_parity` (CNF
-  reproduction on the FAIR-Universe sample + toy), and `eiv photoz_eiv`
-  (real HSC photo-z EIV).
+  reproduction on the FAIR-Universe sample + toy).
 - `image`: `cell_counting bbbc_cellcount[-tiny]` — real fluorescence images on
   GPU, exercising the image wrappers/backbones.

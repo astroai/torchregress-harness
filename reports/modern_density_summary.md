@@ -6,7 +6,7 @@
     Sections 1–5 and 7 are CANFAR GPU harness runs (run tags are listed at
     each section).  Section 6 is now the **CANFAR 3-seed re-run**
     (`release_20261022_0750`); the earlier one-seed local screen is retained only
-    as a historical artifact.  No laptop run is used for the PZRecipe or
+    as a historical artifact.  No laptop run is used for the
     modern-density headline tables.
 
 Runs: `release_20261020_1653` (density_parity), `release_20261020_2032` (noise_aware_density), `release_20261020_1939` (flow_eiv + likelihood_ratio).  All on CANFAR GPU with shared encoders/training budgets and 3 seeds unless noted.
@@ -64,8 +64,8 @@ Existing `flow_eiv` and `likelihood_ratio` suites, 3 seeds, 60-epoch budget.  Me
 - cINN/MAF means are polluted by extreme NLL/CRPS on hard multi-target datasets; use medians/robust summaries.  This is a real instability, not a rounding artefact.
 - Binned NLL is a probability mass, not a continuous density; its NLL is not comparable to flow/MDN NLL.  Use CRPS/coverage/PIT for binned heads.
 - CFM has no exact likelihood; only sample-based metrics are reported.
-- The noise-aware suite is synthetic and scalar/multi-target by design; the real-data PZ benchmarks are separate.
-- Existing `density_parity` baselines (sbi/pzflow) were not rerun in this targeted run; only torchregress methods were selected.
+- The noise-aware suite is synthetic and scalar/multi-target by design.
+- Existing `density_parity` baselines were not rerun in this targeted run; only torchregress methods were selected.
 
 Artifacts: `reports/modern_density_results.json`, `reports/noise_aware_results.json`, `reports/forward_inversion_contrastive_results.json`. Raw harness JSONs are in the CANFAR run archives.
 
