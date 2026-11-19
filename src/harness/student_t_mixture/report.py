@@ -51,9 +51,21 @@ RARE_METRICS: tuple[tuple[str, str, str], ...] = (
     ("Cov95_rare", "cov95 rare", "{:.3f}"),
     ("Bias_rare", "bias rare", "{:+.3f}"),
     ("CRPS_rare", "CRPS rare", "{:.3f}"),
+    ("TailMassRatio", "tail mass / oracle", "{:.3f}"),
+    ("RareAUC", "rare AUC", "{:.3f}"),
     ("Cov95_main", "cov95 main", "{:.3f}"),
     ("Bias_main", "bias main", "{:+.4f}"),
 )
+
+#: Oracle reference values (an extra row of the rare-tail table): metric -> oracle key or literal.
+RARE_ORACLE: dict[str, str] = {
+    "NLL_excess_rare": "=0",
+    "Cov68_rare": "Cov68_rare_oracle",
+    "Cov95_rare": "Cov95_rare_oracle",
+    "Bias_rare": "Bias_rare_oracle",
+    "TailMassRatio": "=1",
+    "RareAUC": "RareAUC_oracle",
+}
 
 
 def _fmt(v: Any, spec: str = "{:.3g}") -> str:
@@ -340,7 +352,27 @@ def stats_section(st: dict[str, Any]) -> list[str]:
                 for h, e in zip(heads, ents, strict=True)
                 if e
             ]
+            ref = next((e for e in ents if e and e.get("Cov95_rare_oracle") is not None), None)
+            if ref is not None:
+                cells = ["**oracle** (true density)"]
+                for k, _, spec in rare:
+                    key = RARE_ORACLE.get(k, "")
+                    cells.append(
+                        key[1:] if key.startswith("=") else (_cell(ref, key, spec) if key else "")
+                    )
+                table.append(cells)
             out += _table(["head", *[m[1] for m in rare]], table)
+            if ref is not None:
+                out += [
+                    "",
+                    "Rare membership is only partly predictable from x (prevalence 0.02-8.6 %), so even the "
+                    "true density centres rare rows on the main population: the oracle row is the attainable "
+                    "coverage and bias. `tail mass / oracle` is the mean predicted P([Fe/H] < -1.2) over the "
+                    "oracle's (1 = the expected number of metal-poor candidates is right); `rare AUC` ranks "
+                    "the true rare members by the predicted P([Fe/H] < -1.2). Observed fraction below -1.2: "
+                    f"{ref.get('TailMass_obs', math.nan):.4f}; oracle expectation "
+                    f"{ref.get('TailMass_oracle', math.nan):.4f}.",
+                ]
             n_rare = next((e.get("N_rare") for e in ents if e and e.get("N_rare")), None)
             if n_rare:
                 out += ["", f"{n_rare:.0f} rare test rows per seed."]
@@ -362,7 +394,16 @@ def comparison_section(st: dict[str, Any]) -> list[str]:
         "Gaussian heads with the lowest mean NLL on that task.",
         "",
     ]
-    metrics = ("NLL", "CRPS", "CovErr95", "TailErr", "NLL_rare", "CovErr95_rare", "AbsBias_rare")
+    metrics = (
+        "NLL",
+        "CRPS",
+        "CovErr95",
+        "TailErr",
+        "NLL_rare",
+        "AbsCovGap95_rare",
+        "TailMassErr",
+        "RareAUCGap",
+    )
     pairs = list(dict.fromkeys(c["pair"] for c in comps))
     for pair in pairs:
         sub = [c for c in comps if c["pair"] == pair]
@@ -434,7 +475,13 @@ def verdict_section(st: dict[str, Any], perfs: Sequence[dict[str, Any]]) -> list
     out += ["", "**Q2. Rare tail (metal-poor analogue).**", ""]
     if "rare_tail" in tasks:
         for pair in ("best_t vs best_gauss", "best_t vs nsf", "t5_full_K3 vs gauss_full_K3"):
-            for m in ("NLL_rare", "CovErr95_rare", "AbsBias_rare"):
+            for m in (
+                "NLL_rare",
+                "AbsCovGap95_rare",
+                "AbsBiasGap_rare",
+                "TailMassErr",
+                "RareAUCGap",
+            ):
                 c = next(
                     (
                         c
@@ -455,22 +502,39 @@ def verdict_section(st: dict[str, Any], perfs: Sequence[dict[str, Any]]) -> list
     out.append(line("best_t vs nsf", "CRPS", "best Student-t vs NSF", ("Student-t", "NSF")))
     out.append(line("best_t vs nsf", "CovErr95", "best Student-t vs NSF", ("Student-t", "NSF")))
     out += ["", "**Q4. Cost.**", ""]
-    ratios = []
-    for task in tasks:
-        for k in (1, 3):
-            t = next(
-                (s for s in summary if s["task"] == task and s["head"] == f"t5_full_K{k}"), None
+
+    def _ratio_line(
+        key: str, label: str, challenger: str = "t5_full", base: str = "gauss_full"
+    ) -> None:
+        ratios = []
+        for task in tasks:
+            for k in (1, 3):
+                t = next(
+                    (s for s in summary if s["task"] == task and s["head"] == f"{challenger}_K{k}"),
+                    None,
+                )
+                g = next(
+                    (s for s in summary if s["task"] == task and s["head"] == f"{base}_K{k}"), None
+                )
+                if t and g and t.get(key) and g.get(key):
+                    ratios.append(t[key] / g[key])
+        if ratios:
+            gm = math.exp(sum(math.log(r) for r in ratios) / len(ratios))
+            out.append(
+                f"- {label}, {challenger} / {base} (same K): geometric mean {gm:.2f}x "
+                f"(range {min(ratios):.2f}-{max(ratios):.2f}x over {len(ratios)} task/K pairs, single thread)."
             )
-            g = next(
-                (s for s in summary if s["task"] == task and s["head"] == f"gauss_full_K{k}"), None
-            )
-            if t and g and t.get("s_per_epoch") and g.get("s_per_epoch"):
-                ratios.append(t["s_per_epoch"] / g["s_per_epoch"])
-    if ratios:
-        gm = math.exp(sum(math.log(r) for r in ratios) / len(ratios))
+
+    _ratio_line("s_per_epoch", "Training time per epoch")
+    _ratio_line("train_s", "Total training time to early stopping")
+    _ratio_line("train_s", "Total training time to early stopping", "tlearn_full")
+    nsf = [s for s in summary if s["head"] == "nsf" and s.get("s_per_epoch")]
+    g3 = {s["task"]: s for s in summary if s["head"] == "gauss_full_K3" and s.get("s_per_epoch")}
+    nsf_r = [s["s_per_epoch"] / g3[s["task"]]["s_per_epoch"] for s in nsf if s["task"] in g3]
+    if nsf_r:
+        gm = math.exp(sum(math.log(r) for r in nsf_r) / len(nsf_r))
         out.append(
-            f"- Training time per epoch, t5_full / gauss_full (same K): geometric mean {gm:.2f}x "
-            f"(range {min(ratios):.2f}-{max(ratios):.2f}x over {len(ratios)} task/K pairs, single thread)."
+            f"- NSF / gauss_full_K3 time per epoch: geometric mean {gm:.1f}x (plus sequential sampling at evaluation)."
         )
     for perf in perfs:
         if perf.get("status") == "ok":

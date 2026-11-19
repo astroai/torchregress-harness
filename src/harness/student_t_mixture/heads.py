@@ -132,18 +132,24 @@ class DensityModel(nn.Module):
             return self.mixture(x).sample((n,))
         return self.flow.sample(self.trunk(x), n_samples=n).reshape(len(x), n, -1).transpose(0, 1)
 
-    def draws_median_pit(self, x: Tensor, y: Tensor, n_draws: int) -> tuple[Tensor, Tensor, Tensor]:
-        """Draws ``[S, B, P]``, marginal medians ``[B, P]`` and PIT values ``F_p(y_p) [B, P]``.
+    def draws_median_pit(
+        self, x: Tensor, y: Tensor, n_draws: int, at: Tensor | None = None
+    ) -> tuple[Tensor, Tensor, Tensor, Tensor | None]:
+        """Draws ``[S, B, P]``, marginal medians ``[B, P]``, PIT values ``F_p(y_p) [B, P]``
+        and, if ``at [B, P]`` is given, the marginal CDF ``F_p(at_p) [B, P]``.
 
-        Mixture heads: ``n_draws`` draws, exact median and CDF. Flow: ``max(n_draws,
-        NSF_SAMPLES)`` draws reused for all three (sampling the autoregressive flow
+        Mixture heads: ``n_draws`` draws, exact median and CDFs. Flow: ``max(n_draws,
+        NSF_SAMPLES)`` draws reused for everything (sampling the autoregressive flow
         is the bottleneck of the whole benchmark).
         """
         if self.spec.kind == "mdn":
             mix = self.mixture(x)
-            return mix.sample((n_draws,)), mix.marginal_quantile(0.5), mix.marginal_cdf(y)
+            cdf_at = mix.marginal_cdf(at) if at is not None else None
+            return mix.sample((n_draws,)), mix.marginal_quantile(0.5), mix.marginal_cdf(y), cdf_at
         draws = self.sample(x, max(n_draws, NSF_SAMPLES))
-        return draws, draws.median(0).values, (draws <= y.unsqueeze(0)).to(y.dtype).mean(0)
+        pit = (draws <= y.unsqueeze(0)).to(y.dtype).mean(0)
+        cdf_at = (draws <= at.unsqueeze(0)).to(y.dtype).mean(0) if at is not None else None
+        return draws, draws.median(0).values, pit, cdf_at
 
     @property
     def quantile_method(self) -> str:

@@ -26,6 +26,14 @@ Metrics on the held-out rows:
   ``NLL_excess_rare``, and on the tail coordinate ``Cov68_rare``,
   ``Cov95_rare``, ``Bias_rare`` (mean of median - y) and ``CRPS_rare``; the same
   for the ``main`` subset;
+* ``rare_tail`` only, against the oracle: ``Cov68/95_rare_oracle`` and
+  ``Bias_rare_oracle`` (the true density's own coverage / median bias on the rare
+  rows: membership is only partly predictable from ``x``, so this is the
+  information limit), ``AbsCovGap95_rare`` / ``AbsBiasGap_rare`` (distance to it);
+  candidate selection at ``y3 < -1.2``: ``TailMass_pred / _oracle / _obs`` (mean
+  predicted, oracle and observed fraction below the threshold), ``TailMassErr =
+  |log(pred / oracle)|``, ``RareAUC`` (ranking true members by the predicted
+  ``P(y3 < -1.2)``), ``RareAUCGap = oracle AUC - AUC``;
 * ``train_s`` (single thread), ``epochs``, ``eval_s``, ``df`` (learned df).
 """
 
@@ -47,7 +55,7 @@ import torch
 from scipy import stats as sps
 
 from .heads import HEADS, NSF_SAMPLES, DensityModel
-from .tasks import TASKS, TaskData, load_task
+from .tasks import TASKS, TaskData, load_task, oracle_quantile
 
 CRPS_SAMPLES = 200
 EVAL_ROWS = 8000  # rows for the draw-based metrics (NLL uses every test row)
@@ -81,9 +89,11 @@ COMPARE_METRICS: tuple[str, ...] = (
     "PIT_KS",
     "MAE",
     "NLL_rare",
-    "CovErr95_rare",
-    "AbsBias_rare",
+    "AbsCovGap95_rare",
+    "AbsBiasGap_rare",
     "CRPS_rare",
+    "TailMassErr",
+    "RareAUCGap",
 )
 
 #: Head pairs reported in the verdict tables: (challenger, baseline).
@@ -201,14 +211,22 @@ def predict(
         y = torch.from_numpy(((data.y_test[idx] - mean) / std).astype(np.float32))
         return x, y
 
-    lp, crps, es, med, pit = [], [], [], [], []
+    lp, crps, es, med, pit, tail_cdf = [], [], [], [], [], []
+    oracle = data.tail_oracle
+    j = data.tail_coord
     with torch.no_grad():
         x_all, y_all = tensors(slice(None))
         for x, y in zip(x_all.split(EVAL_CHUNK), y_all.split(EVAL_CHUNK), strict=True):
             lp.append(model.log_prob(x, y).double().numpy() - log_jac)
         x_sel, y_sel = tensors(rows)
         for x, y in zip(x_sel.split(EVAL_CHUNK), y_sel.split(EVAL_CHUNK), strict=True):
-            draws, median, p = model.draws_median_pit(x, y, CRPS_SAMPLES)
+            at = None
+            if oracle is not None and j is not None:
+                at = torch.zeros_like(y)
+                at[:, j] = float((oracle.threshold - mean[j]) / std[j])
+            draws, median, p, cdf_at = model.draws_median_pit(x, y, CRPS_SAMPLES, at)
+            if cdf_at is not None and j is not None:
+                tail_cdf.append(cdf_at[:, j].double().numpy())
             draws = draws * s_t + m_t  # [S, B, P]
             y_orig = y * s_t + m_t
             crps.append(np.asarray(crps_from_samples(draws, y_orig, reduction="none")))
@@ -222,7 +240,20 @@ def predict(
         "es": np.concatenate(es).astype(np.float64),  # [R]
         "median": np.concatenate(med),  # [R, P]
         "pit": np.concatenate(pit),  # [R, P]
+        "tail_cdf": np.concatenate(tail_cdf) if tail_cdf else np.zeros(0),  # [R] F_j(threshold)
     }
+
+
+def _auc(score: np.ndarray, label: np.ndarray) -> float:
+    """ROC AUC (Mann-Whitney, ties averaged)."""
+    from scipy.stats import rankdata
+
+    pos = label.astype(bool)
+    n_pos, n_neg = int(pos.sum()), int((~pos).sum())
+    if n_pos == 0 or n_neg == 0:
+        return math.nan
+    ranks = rankdata(score)
+    return float((ranks[pos].sum() - n_pos * (n_pos + 1) / 2) / (n_pos * n_neg))
 
 
 def _coverage(pit: np.ndarray, level: float) -> float:
@@ -276,6 +307,35 @@ def metrics(data: TaskData, pred: dict[str, np.ndarray], n_eval: int) -> dict[st
             out[f"Bias_{name}"] = bias
             out[f"AbsBias_{name}"] = abs(bias)
             out[f"CRPS_{name}"] = float(pred["crps"][sub, j].mean())
+    oracle = data.tail_oracle
+    if oracle is not None and j is not None and "rare" in data.subsets and len(pred["tail_cdf"]):
+        # Information limit: the oracle's own coverage / median bias on the rare rows (the rare
+        # population is only partly predictable from x, so even the true density misses it).
+        x_sel = data.x_test[rows].astype(np.float64)
+        rare = data.subsets["rare"][rows]
+        f_or = oracle.cdf(x_sel, y[:, j])
+        med_or = oracle_quantile(oracle.cdf, x_sel, 0.5)
+        cov95_or = _coverage(f_or[rare], 0.95)
+        bias_or = float((med_or - y[:, j])[rare].mean())
+        out["Cov68_rare_oracle"] = _coverage(f_or[rare], 0.68)
+        out["Cov95_rare_oracle"] = cov95_or
+        out["Bias_rare_oracle"] = bias_or
+        cov95_model = _coverage(pit[rare, j], 0.95)
+        out["AbsCovGap95_rare"] = abs(cov95_model - cov95_or)
+        out["AbsBiasGap_rare"] = abs(float(resid[rare, j].mean()) - bias_or)
+        # Candidate selection at y_j < threshold: expected count and ranking of true members.
+        thr_or = oracle.cdf(x_sel, np.full(len(rows), oracle.threshold))
+        tail_pred = pred["tail_cdf"]
+        mass_pred, mass_or = float(tail_pred[pooled].mean()), float(thr_or[pooled].mean())
+        out["TailMass_pred"] = mass_pred
+        out["TailMass_oracle"] = mass_or
+        out["TailMass_obs"] = float((y[pooled, j] < oracle.threshold).mean())
+        out["TailMassRatio"] = mass_pred / max(mass_or, 1e-12)
+        out["TailMassErr"] = abs(math.log(max(mass_pred, 1e-12) / max(mass_or, 1e-12)))
+        auc, auc_or = _auc(tail_pred, rare), _auc(thr_or, rare)
+        out["RareAUC"] = auc
+        out["RareAUC_oracle"] = auc_or
+        out["RareAUCGap"] = auc_or - auc
     return out
 
 

@@ -29,6 +29,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 from scipy import special, stats
@@ -101,6 +102,7 @@ class TaskData:
     oracle_logp: np.ndarray | None = None
     subsets: dict[str, np.ndarray] = field(default_factory=dict)
     tail_coord: int | None = None
+    tail_oracle: Any = None  # TailOracle for tasks with a rare tail
     synthetic: bool = True
     source_url: str = ""
     notes: str = ""
@@ -333,6 +335,48 @@ def rare_tail_logpdf(x: np.ndarray, y: np.ndarray) -> np.ndarray:
     return np.logaddexp(np.log1p(-pi) + main, np.log(pi) + tail)
 
 
+#: Absolute "[Fe/H]" threshold of the rare-tail candidate selection (``y3 < -1.2``).
+RARE_THRESHOLD = -1.2
+
+
+def rare_tail_y3_cdf(x: np.ndarray, y3: np.ndarray) -> np.ndarray:
+    """Oracle marginal CDF of the tail label ``y3 | x`` (it does not depend on ``y1, y2``)."""
+    _, mu3, _ = _rare_params(x)
+    pi = rare_prevalence(x)
+    main = stats.norm.cdf(y3, mu3, math.hypot(RARE_INTRINSIC[1], RARE_LABEL_NOISE[1]))
+    s = RARE_LABEL_NOISE[2]
+    # P(y3 <= t) = P(-y3 >= -t), -y3 exponnorm-distributed.
+    tail = stats.exponnorm.sf(-y3, RARE_EXP_SCALE / s, loc=-(mu3 + RARE_SHIFT), scale=s)
+    return (1.0 - pi) * main + pi * tail
+
+
+def oracle_quantile(
+    cdf: Callable[[np.ndarray, np.ndarray], np.ndarray],
+    x: np.ndarray,
+    q: float,
+    lo: float = -20.0,
+    hi: float = 20.0,
+) -> np.ndarray:
+    """Row-wise quantile of a monotone oracle CDF by bisection (60 halvings)."""
+    a, b = np.full(len(x), lo), np.full(len(x), hi)
+    for _ in range(60):
+        mid = 0.5 * (a + b)
+        below = cdf(x, mid) < q
+        a, b = np.where(below, mid, a), np.where(below, b, mid)
+    return 0.5 * (a + b)
+
+
+@dataclass(frozen=True)
+class TailOracle:
+    """Oracle marginal CDF of the tail coordinate and the selection threshold."""
+
+    cdf: Callable[[np.ndarray, np.ndarray], np.ndarray]
+    threshold: float
+
+
+TAIL_ORACLES: dict[str, TailOracle] = {"rare_tail": TailOracle(rare_tail_y3_cdf, RARE_THRESHOLD)}
+
+
 # --- generic synthetic driver ----------------------------------------------
 
 Sampler = Callable[[np.ndarray, np.random.Generator], tuple[np.ndarray, dict[str, np.ndarray]]]
@@ -368,6 +412,7 @@ def make_synthetic(name: str) -> Callable[[int, int, int], TaskData]:
             oracle_logp=logpdf(x[n_train:], y[n_train:]),
             subsets={k: v[n_train:] for k, v in subsets.items()},
             tail_coord=tail,
+            tail_oracle=TAIL_ORACLES.get(name),
             notes=notes,
         )
 

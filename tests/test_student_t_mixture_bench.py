@@ -76,6 +76,25 @@ def test_rare_tail_oracle_and_sampler() -> None:
     assert p > 1e-3
 
 
+def test_rare_tail_oracle_cdf_and_quantile() -> None:
+    sampler, _, _ = tasks.SYNTHETIC["rare_tail"]
+    x = np.array([[1.8, 0.2, -0.5, 0.3]])
+    y, _ = sampler(np.repeat(x, 40000, 0), np.random.default_rng(5))
+    cdf = tasks.rare_tail_y3_cdf
+    assert (
+        stats.kstest(y[:, 2], lambda v: cdf(np.repeat(x, len(v), 0), np.asarray(v))).pvalue > 1e-3
+    )
+    med = tasks.oracle_quantile(cdf, x, 0.5)
+    assert cdf(x, med)[0] == pytest.approx(0.5, abs=1e-12)
+    assert np.mean(y[:, 2] < med[0]) == pytest.approx(0.5, abs=0.01)
+
+
+def test_auc() -> None:
+    assert hstats._auc(np.array([0.1, 0.2, 0.8, 0.9]), np.array([0, 0, 1, 1])) == 1.0
+    assert hstats._auc(np.array([0.5, 0.5, 0.5]), np.array([0, 1, 0])) == 0.5
+    assert math.isnan(hstats._auc(np.array([0.1]), np.array([1])))
+
+
 def test_task_draws_are_seeded_and_paired() -> None:
     a = tasks.load_task("heavy_t", 3, smoke=True)
     b = tasks.load_task("heavy_t", 3, smoke=True)
@@ -199,6 +218,11 @@ def test_run_job_smoke(head: str) -> None:
         "NLL_rare",
         "Cov95_rare",
         "Bias_rare",
+        "Cov95_rare_oracle",
+        "Bias_rare_oracle",
+        "TailMassRatio",
+        "RareAUC",
+        "RareAUC_oracle",
     ):
         assert isinstance(row[key], float) and math.isfinite(row[key]), key
     assert row["SyntheticFallback"] is False and row["Dataset"] == "rare_tail"
