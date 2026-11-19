@@ -108,4 +108,9 @@ pip install -e ".[conformal,bayesian,foundation]"
 | `distributional` | Declared, not yet imported by any suite |
 | `scoring` | Declared, not yet imported; reserved for the metrics parity tests vs `scoringrules` (`RELEASE_0.3_STATUS.md`) |
 
+The Student-t mixture benchmark (`tools/student_t_mixture_bench.py`) needs no extra: scipy
+(parity references), mpmath (large-df referee; a torch dependency via sympy) and zuko (NSF
+baseline) are in the default pixi env. Its GPU timings run in the `gpu` env and are recorded
+as skipped when CUDA is unavailable.
+
 Skipped rows in harness JSON usually mean the optional library is missing — install the matching extra and re-run.

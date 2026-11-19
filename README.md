@@ -77,6 +77,20 @@ pixi run python tools/run_all.py --suites flow_eiv \
   --output results/latest/flow_eiv.json
 ```
 
+Student-t mixture battle test (`StudentTMixture` / `MixtureDensityLoss(df=...)`): exact
+parity vs scipy / torch.distributions / mpmath, a timing grid vs naive baselines, and
+Gaussian / Student-t MDN heads vs a zuko NSF on synthetic tasks with exact oracle
+densities (incl. a 1.5 % rare tail with label noise) and two OpenML multi-target sets:
+
+```bash
+pixi run stmix-smoke   # < 1 min on CPU -> results/latest/student_t_mixture_smoke/
+pixi run stmix-full    # ~30 min on 4 CPUs -> reports/student_t_mixture/ (JSON + REPORT.md)
+# one part at a time; GPU timings from the gpu env (recorded as skipped without CUDA)
+pixi run python tools/student_t_mixture_bench.py parity --out reports/student_t_mixture
+pixi run -e gpu python tools/student_t_mixture_bench.py perf --device cuda --out reports/student_t_mixture
+pixi run python tools/student_t_mixture_bench.py report --out reports/student_t_mixture
+```
+
 ### Optional benchmark extras (pip)
 
 ```bash
@@ -96,6 +110,7 @@ See [OPTIONAL_DEPS.md](OPTIONAL_DEPS.md) for the coverage map and [EXTERNAL_PINS
 | [PARITY_REPORT.md](PARITY_REPORT.md) | Generated parity report vs external libraries |
 | [leaderboard_results.md](leaderboard_results.md) | Generated leaderboard |
 | [EXPORT_COVERAGE.md](EXPORT_COVERAGE.md) | Generated torchregress export coverage (`tools/export_coverage.py`) |
+| [reports/student_t_mixture/REPORT.md](reports/student_t_mixture/REPORT.md) | Student-t mixture battle test: parity, performance, density-head comparison |
 | [BENCHMARK_RESEARCH.md](BENCHMARK_RESEARCH.md) | Original-paper datasets and comparator-package research for the benchmark campaign |
 | [BENCHMARK_GPU_RESULTS.md](BENCHMARK_GPU_RESULTS.md) | Measured CANFAR GPU results (sbi/pzflow parity, FrEIA cINN, real image/tabular data) |
 | [RELEASE_0.3_STATUS.md](RELEASE_0.3_STATUS.md) | 0.3.0 release run status and CANFAR launch |

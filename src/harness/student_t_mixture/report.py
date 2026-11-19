@@ -232,7 +232,7 @@ def perf_section(perfs: Sequence[dict[str, Any]]) -> list[str]:
         out += [
             "",
             "`logp_t vs logp_gauss` is the cost of Student-t over Gaussian components in the same code "
-            "(> 1 means the t is slower). Seconds per call (fwd+bwd for `obs*`, `logp*`; no grad for "
+            "(Gaussian time / t time: < 1 means the t is slower). Seconds per call (fwd+bwd for `obs*`, `logp*`; no grad for "
             "`cond*`, `quant*`):",
             "",
         ]
@@ -548,8 +548,8 @@ def verdict_section(st: dict[str, Any], perfs: Sequence[dict[str, Any]]) -> list
             )
             if s:
                 out.append(
-                    f"- `log_prob` fwd+bwd on {perf['device']}: Gaussian components are {s['geomean']:.2f}x "
-                    f"faster than df = 5 (geomean; {s['min']:.2f}-{s['max']:.2f}x) in the same implementation."
+                    f"- `log_prob` fwd+bwd on {perf['device']}: df = 5 runs at {s['geomean']:.2f}x the speed of "
+                    f"Gaussian components (Gaussian time / t time, geomean; {s['min']:.2f}-{s['max']:.2f}x) in the same implementation."
                 )
     dfs = [
         (s["task"], s["head"], s["df"], s.get("df_std", 0.0))
