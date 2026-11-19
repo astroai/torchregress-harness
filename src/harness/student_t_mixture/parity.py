@@ -742,9 +742,7 @@ def case_mdn_layout(
         reduction="none",
         min_std=min_std,
     ).double()
-    df_used = float(
-        torch.as_tensor(loss.df).detach()
-    )  # a learnable df is stored in float32: not exactly ``df``
+    df_used = float(torch.as_tensor(loss.df).detach())  # learned df starts exactly at ``df``
     y_pred = rng.normal(scale=0.7, size=(b, loss.expected_output_size))
     y = rng.normal(scale=1.5, size=(b, p))
     got = loss(torch.from_numpy(y_pred), torch.from_numpy(y)).detach().numpy()
