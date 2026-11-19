@@ -1,6 +1,6 @@
 {
   "torchregress_version": "0.3.0",
-  "torchregress_commit": "1e5aae8",
+  "torchregress_commit": "93412e1",
   "modules": {
     "losses": {
       "AFTLoss": {
@@ -972,6 +972,11 @@
         ],
         "status": "covered",
         "reason": ""
+      },
+      "StudentTMixture": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "benchmarked outside the suite scan by tools/student_t_mixture_bench.py (src/harness/student_t_mixture: parity vs scipy / torch.distributions, timing grid, density-head comparison; reports/student_t_mixture/)"
       },
       "TransformedTargetLoss": {
         "suites": [],
@@ -3253,11 +3258,11 @@
     }
   },
   "summary": {
-    "exports": 461,
+    "exports": 462,
     "covered": 298,
-    "allowlisted": 163,
+    "allowlisted": 164,
     "uncovered": 0,
-    "unique_names": 460,
+    "unique_names": 461,
     "unique_covered": 297
   },
   "stale_allowlist": []

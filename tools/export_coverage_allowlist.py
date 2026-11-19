@@ -216,6 +216,11 @@ ALLOWLIST: dict[str, str] = {
     "StructuralSimilarity1dLoss": "1-D structural similarity loss; no sequence-similarity suite yet",
     "structural_similarity_1d": "functional 1-D SSIM used by StructuralSimilarity1dLoss; no suite yet",
     "student_t_nll": "Student-t NLL with known precision; StudentTLoss is the covered class",
+    "StudentTMixture": (
+        "benchmarked outside the suite scan by tools/student_t_mixture_bench.py "
+        "(src/harness/student_t_mixture: parity vs scipy / torch.distributions, timing grid, "
+        "density-head comparison; reports/student_t_mixture/)"
+    ),
     "effective_precision": "variance model 1/precision + eta^2 model^2 used by the Student-t NLL; no suite scores it",
     "student_t_efficiency": "Student-t location efficiency used to set IRLS weights; no suite scores it",
     "BatchedIRLSFitConfig": _CONFIG,
