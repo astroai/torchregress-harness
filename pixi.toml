@@ -85,4 +85,6 @@ experiments-smoke = "python -m suites.experiments.sweep --config experiments/con
 experiments-tabular = "python -m suites.experiments.sweep --config experiments/configs/tabular-large.yaml --output results/experiments/tabular-large"
 experiments-image = "python -m suites.experiments.sweep --config experiments/configs/image-multitarget.yaml --output results/experiments/image-multitarget"
 experiments-ablations = "python -m suites.experiments.sweep --config experiments/configs/ablations.yaml --output results/experiments/ablations"
+stmix-smoke = "python tools/student_t_mixture_bench.py all --smoke --out results/latest/student_t_mixture_smoke"
+stmix-full = "python tools/student_t_mixture_bench.py all --out reports/student_t_mixture"
 experiments-all = { depends-on = ["experiments-smoke", "experiments-tabular", "experiments-image", "experiments-ablations"] }
