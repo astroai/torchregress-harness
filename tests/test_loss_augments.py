@@ -377,3 +377,22 @@ def test_compute_pit_values_loss_fn_path_bridges_numpy_target() -> None:
     )
     assert pit.shape == (32,)
     assert np.all((pit >= 0.0) & (pit <= 1.0))
+
+
+def test_mdn_library_log_prob_is_not_shadowed() -> None:
+    """A torchregress ``MixtureDensityLoss`` with its own ``log_prob`` keeps it,
+    and the shim (for older versions) agrees with it through ``distribution``."""
+    from torchregress.losses import MixtureDensityLoss
+
+    from harness.loss_augments import _mixturedensity_log_prob
+
+    if "log_prob" not in vars(MixtureDensityLoss):
+        pytest.skip("installed torchregress has no public MixtureDensityLoss.log_prob")
+    assert MixtureDensityLoss.log_prob is not _mixturedensity_log_prob
+    torch.manual_seed(3)
+    loss_fn = MixtureDensityLoss(n_components=2, n_features=3, covariance_type="full", df=5.0)
+    y_pred = torch.randn(6, loss_fn.expected_output_size)
+    target = torch.randn(6, 3)
+    torch.testing.assert_close(
+        _mixturedensity_log_prob(loss_fn, y_pred, target), loss_fn.log_prob(y_pred, target)
+    )

@@ -81,6 +81,11 @@ def _mixturedensity_log_prob(self, y_pred: Tensor, target: Tensor) -> Tensor:
     the ``_calculate_nll`` NLL calculation, but returned with a
     sign-flip and **before** the ``reduction`` parameter is applied.
     """
+    # torchregress with ``StudentTMixture`` dropped the private helpers; the
+    # predicted distribution gives the same per-sample log density.
+    if hasattr(self, "distribution"):
+        return self.distribution(y_pred).log_prob(target)
+
     # Extract mixture weights, component means, and (stds | Cholesky Ls).
     log_weights, means, stds_or_L = self._extract_distribution_parameters(y_pred)
 
@@ -298,6 +303,9 @@ def install_loss_protocol_augments() -> None:
         return
 
     if MixtureDensityLoss is not None:
+        # Never shadow a public ``log_prob`` the library defines itself.
+        if "log_prob" in vars(MixtureDensityLoss):
+            setattr(MixtureDensityLoss, _PATCH_SENTINEL, True)
         if not getattr(MixtureDensityLoss, _PATCH_SENTINEL, False):
             MixtureDensityLoss.log_prob = _mixturedensity_log_prob  # ty: ignore[unresolved-attribute]  # protocol patch adds log_prob to the external class dynamically
             setattr(MixtureDensityLoss, _PATCH_SENTINEL, True)
