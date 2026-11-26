@@ -34,6 +34,7 @@ from suites.tabular.joint_regression import JointRegressionSuite
 from suites.tabular.known_covariance import KnownCovarianceSuite
 from suites.tabular.likelihood_inference import LikelihoodInferenceSuite
 from suites.tabular.likelihood_ratio import LikelihoodRatioSuite
+from suites.tabular.marginal_ratio import MarginalRatioSuite
 from suites.tabular.multivariate_intervals import MultivariateIntervalsSuite
 from suites.tabular.neyman_sets import NeymanSetsSuite
 from suites.tabular.ordinal import OrdinalSuite
@@ -59,6 +60,7 @@ ALL_SUITES = [
     NeymanSetsSuite,
     KnownCovarianceSuite,
     JointRegressionSuite,
+    MarginalRatioSuite,
     SklearnBaselinesSuite,
     EnsemblesSuite,
     ImbalancedRepresentationSuite,

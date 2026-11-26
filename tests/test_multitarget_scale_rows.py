@@ -70,6 +70,21 @@ def test_copula_spline_row_and_marginalization(
     assert "PeakGPUMemMB" in row and "train_s" in row
 
 
+def test_joint_regressor_reference_row(
+    small_big_draw: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``JointRegressor()`` out of the box is a row, and it also runs on the big schedule."""
+    monkeypatch.setenv("TORCHREGRESS_DENSITY_METHODS", "torchregress_JointRegressor")
+    monkeypatch.setattr(density_parity, "is_big", lambda n: True)
+    (row,) = DensityParitySuite().run(BIG, SMOKE, splits=small_big_draw)
+    assert not str(row["Notes"]).startswith(("failed", "skipped")), row["Notes"]
+    assert row["Library"] == "torchregress" and row["NTargets"] == 6
+    for key in ("NLL", "ES", "CRPS", "VS", "Cov90_marg", "Cov90_joint", "PIT_KS"):
+        assert np.isfinite(row[key]), key
+    assert row["FailureRate"] == 0.0
+    assert "members [" in row["Notes"] and "rows train/val/recal/conformal" in row["Notes"]
+
+
 def test_big_schedule_skips_full_data_trainers(
     small_big_draw: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:

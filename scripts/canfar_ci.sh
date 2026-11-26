@@ -16,6 +16,8 @@
 # command   run from the repo root, e.g.  pixi run test   or  ./scripts/ci_local.sh
 #
 # Env: CPU (8), MEM (32), GPU (0), IMAGE (astroai/base:latest), DRY_RUN=1.
+#      FLEX=1 requests a flexible session (no fixed CPU/MEM; up to 16 cores and 32 GB),
+#      which is scheduled when the platform has no room for a fixed request.
 # Logs: /arc/projects/astroai/torchregress/ci/<name>/{run.log,exit_code}
 set -euo pipefail
 export PATH="$HOME/.local/bin:$PATH"
@@ -88,7 +90,8 @@ case "${1:-}" in
     boot="exec(bytes.fromhex('$(hex "import os;open('/tmp/ci_runner.sh','w').write(bytes.fromhex(os.environ['CI_RUNNER_HEX']).decode());os.execvp('bash',['bash','/tmp/ci_runner.sh'])")').decode())"
     dry=(); [ "${DRY_RUN:-0}" = 1 ] && dry=(--dry-run)
     gpu=(); [ "${GPU:-0}" -gt 0 ] && gpu=(--gpu "$GPU")
-    canfar create headless "$IMAGE" ${dry[@]+"${dry[@]}"} --name "ci-$name" --cpu "${CPU:-8}" --memory "${MEM:-32}" \
+    res=(--cpu "${CPU:-8}" --memory "${MEM:-32}"); [ "${FLEX:-0}" = 1 ] && res=()
+    canfar create headless "$IMAGE" ${dry[@]+"${dry[@]}"} --name "ci-$name" ${res[@]+"${res[@]}"} \
       ${gpu[@]+"${gpu[@]}"} -e "CI_NAME=$name" -e "CI_REPO=$repo" -e "CI_REF=$sha" -e "CI_LIB_REF=$lib_sha" -e "CI_SRC_DIR=$SRC_ARC_DIR" \
       -e "CI_CMD_HEX=$(hex "$*")" -e "CI_RUNNER_HEX=$(hex "$RUNNER")" \
       -- python3 -c "$boot" 2>&1 | sed -E "s/(CI_RUNNER_HEX': ')[0-9a-f]+/\1.../g"

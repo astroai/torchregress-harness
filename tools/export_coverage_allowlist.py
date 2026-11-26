@@ -235,9 +235,7 @@ ALLOWLIST: dict[str, str] = {
     # Bases and the predictives / regions that covered joint estimators return
     # (each scored through the joint_regression row named).
     "ConformalScore": _BASE,
-    "Dependence": _BASE,
     "Marginals": _BASE,
-    "MarginalEngine": "abstract per-target engine interface; QuantileNetworkEngine is the covered implementation",
     "JointRegion": "region returned by JointConformal.region / JointRegressor.region (covered); coverage and log-volume scored in joint_regression",
     "FlowJoint": "predictive returned by FlowDependence and the flow head of JointRegressor (ladder_FlowDependence, tr_JointRegressor_flow rows)",
     "MixtureJoint": "stacked predictive returned by JointRegressor(method='auto') (tr_JointRegressor_auto row)",

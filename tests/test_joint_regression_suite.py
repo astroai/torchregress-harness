@@ -12,6 +12,8 @@ from suites.tabular.joint_regression import (
     _SIZES_SMOKE,
     ALPHA,
     DESIGNS,
+    FLOW_SAMPLED,
+    METHODS_ENV,
     MISSING_FRACTION,
     REAL_DATASETS,
     SHIFT,
@@ -60,13 +62,6 @@ def _tolerance(n_cal: float, n_test: float) -> float:
 # Rows that sample a conditional flow for their Monte Carlo moments and scores dominate the
 # runtime (minutes at d = 8 even in smoke mode), so they run on joint_gauss_xcorr only; the
 # other smoke designs run every other row.
-FLOW_SAMPLED = (
-    "tr_JointRegressor_auto",
-    "tr_JointRegressor_flow",
-    "tr_JointRegressor_sklar",
-    "ladder_FlowDependence",
-    "adapter_DensityEnsemble",
-)
 
 
 def expected_methods(name: str) -> list[str]:
@@ -198,6 +193,14 @@ def test_smoke_rows_schema_and_status(smoke_rows: dict[str, list[dict]], name: s
         assert not note.startswith("failed"), (method, note)
         if method == "check_WeightedGroupConformal":
             continue
+        if method == "region_SLS":
+            # A region method: no predictive draws or density, only the region columns.
+            assert row["RegionType"] == "SLSRegion" and row["DefaultScore"] == "SLS"
+            for key in ("Coverage90_SLS", "LogVolume90_SLS", "WorstSlabCoverage90"):
+                assert row.get(key) is not None and math.isfinite(row[key]), (key, row.get(key))
+            assert row["LogVolume90SE_SLS"] == 0.0  # K = 1: exact volume
+            assert row["CondCoverageGap"] is not None
+            continue
         for key in DRAW_METRICS:
             assert row.get(key) is not None, (method, key)
         assert row["DefaultScore"] in {"Latent", "HPD", "SampleBall", "Mahalanobis"}
@@ -322,6 +325,31 @@ def test_missing_design_reports_coverage_by_mask(smoke_rows: dict[str, list[dict
     for row in rows:
         assert row["DefaultScore"] == "Mahalanobis"
         assert row["NMaskPatterns"] >= 4
+
+
+@pytest.mark.parametrize("name", ["joint_gauss_xcorr", "joint_missing"])
+def test_copula_spline_row_is_an_exact_density(
+    smoke_rows: dict[str, list[dict]], name: str
+) -> None:
+    """as_joint(GaussianCopulaSplineHead) keeps density, latent map and exact masks."""
+    row = {_short(r): r for r in smoke_rows[name]}["adapter_CopulaSpline"]
+    assert row["HasDensity"] and row["HasLatent"] and row["ExactMarginals"]
+    assert math.isfinite(row["NLL"]) and row["LatentCalErr"] is not None
+    if name == "joint_missing":
+        # Exact masked density: the mask-aware Density score is calibrated with the mask.
+        assert "Coverage90Masked_Density" in row
+
+
+def test_method_groups_split_the_rows(monkeypatch: pytest.MonkeyPatch) -> None:
+    full = methods_for("joint_gauss_xcorr")
+    monkeypatch.setenv(METHODS_ENV, "flow")
+    flow = methods_for("joint_gauss_xcorr")
+    monkeypatch.setenv(METHODS_ENV, "fast")
+    fast = methods_for("joint_gauss_xcorr")
+    monkeypatch.setenv(METHODS_ENV, "oracle_truth,region_SLS")
+    assert methods_for("joint_gauss_xcorr") == ["oracle_truth", "region_SLS"]
+    assert set(flow) == set(FLOW_SAMPLED) and not set(flow) & set(fast)
+    assert sorted(flow + fast) == sorted(full)
 
 
 def test_unknown_dataset_rows_fail_cleanly() -> None:

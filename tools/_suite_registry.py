@@ -44,6 +44,7 @@ from suites.tabular.label_shift import LabelShiftSuite
 from suites.tabular.likelihood_inference import LikelihoodInferenceSuite
 from suites.tabular.likelihood_ratio import LikelihoodRatioSuite
 from suites.tabular.likelihoods import LikelihoodsSuite
+from suites.tabular.marginal_ratio import MarginalRatioSuite
 from suites.tabular.missing_data import MissingDataSuite
 from suites.tabular.multi_source import MultiSourceSuite
 from suites.tabular.multivariate_intervals import MultivariateIntervalsSuite
@@ -96,6 +97,7 @@ ALL_SUITES: dict[str, type[HarnessRunner]] = {
     "likelihood_inference": LikelihoodInferenceSuite,
     "known_covariance": KnownCovarianceSuite,
     "joint_regression": JointRegressionSuite,
+    "marginal_ratio": MarginalRatioSuite,
     "neyman_sets": NeymanSetsSuite,
     "streaming_tta": StreamingTTASuite,
     "causal": CausalSuite,

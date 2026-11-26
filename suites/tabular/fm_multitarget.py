@@ -16,11 +16,41 @@ Joint methods per base (row ``<method>+<base>``):
 * ``tr_PITRecal+GaussCopula`` -- marginals first recalibrated with torchregress
   ``PITCalibrator``, then the copula.
 
+Sklar rows per base (row ``tr_Sklar+<rung>+<base>``; ``suites/tabular/_fm_sklar.py``):
+the same marginal grids read as ``torchregress.joint.QuantileMarginals`` and joined
+by ``SklarJoint`` with each rung of the dependence ladder -- ``Independence``,
+``AffineIndependence``, ``SchaakeShuffle``, ``GaussianCopula``,
+``AffineGaussianCopula``, ``ConditionalGaussianCopula``,
+``MixtureDependence``, ``FlowDependence`` --
+plus ``LadderSelected``, the rung ``select_dependence`` picks on a held-out gate
+(``ChosenRung``).  The two affine rungs fit a location and scale of each normal
+score (``affine=True``): they absorb a global miscalibration of the base's
+marginals, so the gate does not pick the conditional or flow rung for that alone.  The rungs are fitted on
+**out-of-fold** normal scores of the fit rows: 3 folds, the base refitted on two
+folds and predicting the third (an in-context model never sees a row in its own
+context), about three times the marginal fitting cost; bases named in
+``TORCHREGRESS_FM_SKLAR_HELDOUT`` use the first half of the calibration split
+instead (``DependenceMode``).  The Schaake row has no density; the other Sklar
+rows have one (``NLL``, ``HPD_KS_p``).
+
 Point-only bases (TabFM in sdm) get split-conformal residual marginals per
 target (``PointOnly`` column) and run ``Indep`` / ``GaussCopula`` only.
 
 Reference rows: ``torchregress_NSF`` / ``torchregress_MDN`` (one joint model,
 trained on train + calibration rows).
+
+Every joined row (old and new) also reports, computed the same way
+(``_fm_sklar.joint_metrics``): ``CRPS_grid`` (exact marginal CRPS of the grids),
+``DependenceErr`` (``dependence_error``), ``HPD_KS_p`` (density rows only), the
+90% conformal region of the default score (Latent for Sklar rows with a latent
+map, SampleBall for draws-only rows: ``Indep``, ``GaussCopula``,
+``tr_PITRecal+GaussCopula``, Schaake) calibrated on the calibration split,
+``Coverage90_region`` / ``LogVolume90_region``, and ``ScoreCorrMeanAbs``, the
+mean absolute off-diagonal correlation of the base's out-of-fold normal scores
+(how much dependence there is to gain).  The old ``GaussCopula`` rows estimate
+their correlation on the same calibration rows the region is calibrated on (a
+d(d-1)/2-parameter overlap); the Sklar rows do not.  Draws-only rows have no
+``NLL``.
 
 Scores (standardised targets, ``density_parity._scores`` on 200 samples per test
 row): energy score ``ES``, variogram score ``VS``, mean marginal ``CRPS``,
@@ -41,6 +71,7 @@ from harness.core import set_harness_seed
 from harness.devices import current_device
 from harness.runners import HarnessConfig, HarnessRunner
 from suites.tabular import _fm_grid as G
+from suites.tabular import _fm_sklar as SK
 
 N_TRAIN_MAX = 6000
 N_TEST_MAX = 1000
@@ -108,7 +139,10 @@ class FMMultiTargetSuite(HarnessRunner):
         return G.available_bases()
 
     def methods(self) -> list[str]:
-        return [*DENSITY_REFS, *(f"{m}+{b}" for b in self.bases() for m in JOINT_METHODS)]
+        return [
+            *DENSITY_REFS,
+            *(f"{m}+{b}" for b in self.bases() for m in (*JOINT_METHODS, *SK.SKLAR_METHODS)),
+        ]
 
     def library_name(self, method: str) -> str:
         if method in DENSITY_REFS or method.startswith("tr_"):
@@ -228,7 +262,7 @@ class FMMultiTargetSuite(HarnessRunner):
                     q_test.append(qt)
                     fit_s += s
             except Exception as exc:  # noqa: BLE001 — every row of this base fails
-                for m in JOINT_METHODS:
+                for m in (*JOINT_METHODS, *SK.SKLAR_METHODS):
                     _row(
                         f"{m}+{base}",
                         {"Notes": f"failed: base {base}: {type(exc).__name__}: {exc}"[:300]},
@@ -243,22 +277,67 @@ class FMMultiTargetSuite(HarnessRunner):
                     q_cal[d] = G.residual_grid(pc, Y[cal, d], pc)
                     q_test[d] = G.residual_grid(pc, Y[cal, d], pt)
             pit_cal = np.stack([G.cdf_at(q_cal[d], Y[cal, d]) for d in range(D)], axis=1)
+            # Dependence stage of the Sklar rows (see _fm_sklar for the fold scheme); the
+            # conformal regions of every row of this base use the calibration rows ``reg``.
+            heldout = base in SK.heldout_bases()
+            reg = np.arange(len(cal) // 2, len(cal)) if heldout else np.arange(len(cal))
+            ladder, ladder_err, oof_s = None, "", 0.0
+            if point_only:
+                ladder_err = "skipped: point-only base (no predictive marginals of its own)"
+            else:
+                try:
+                    t_dep = perf_counter()
+                    if heldout:
+                        half = cal[: len(cal) // 2]
+                        marg = SK.grid_marginals([q_cal[d][: len(half)] for d in range(D)])
+                        z = marg.normal_scores(SK._t(Y[half])).numpy()
+                        x_dep = X[half]
+                    else:
+                        engine = SK.GridEngine(base, cfg)
+                        z = SK.oof_normal_scores(engine, X[fit], Y[fit], cfg.seed)
+                        x_dep = X[fit]
+                    oof_s = perf_counter() - t_dep
+                    ladder = SK.fit_ladder(z, x_dep, cfg.seed, cfg.smoke)
+                    ladder.mode = "heldout" if heldout else "oof"
+                except Exception as exc:  # noqa: BLE001 — every Sklar row of this base fails
+                    ladder_err = f"failed: dependence stage: {type(exc).__name__}: {exc}"[:300]
+            score_corr = None if ladder is None else ladder.score_corr
             for m in JOINT_METHODS[:2] if point_only else JOINT_METHODS:
                 try:
                     t1 = perf_counter()
                     srng = np.random.default_rng(cfg.seed + 7)
-                    if m == "Indep":
-                        S = sample_joint(q_test, n_s, srng, None)
-                    elif m == "GaussCopula":
-                        S = sample_joint(q_test, n_s, srng, copula_corr(pit_cal))
-                    else:
-                        qt_r = [G.pit_recalibrate(q_cal[d], Y[cal, d], q_test[d]) for d in range(D)]
-                        qc_r = [G.pit_recalibrate(q_cal[d], Y[cal, d], q_cal[d]) for d in range(D)]
-                        pit_r = np.stack([G.cdf_at(qc_r[d], Y[cal, d]) for d in range(D)], axis=1)
-                        S = sample_joint(qt_r, n_s, srng, copula_corr(pit_r))
+                    qc_m, qt_m, R_m = q_cal, q_test, None
+                    if m == "GaussCopula":
+                        R_m = copula_corr(pit_cal)
+                    elif m != "Indep":
+                        qt_m = [G.pit_recalibrate(q_cal[d], Y[cal, d], q_test[d]) for d in range(D)]
+                        qc_m = [G.pit_recalibrate(q_cal[d], Y[cal, d], q_cal[d]) for d in range(D)]
+                        pit_r = np.stack([G.cdf_at(qc_m[d], Y[cal, d]) for d in range(D)], axis=1)
+                        R_m = copula_corr(pit_r)
+                    S = sample_joint(qt_m, n_s, srng, R_m)
                     sc = _scores(Yte, S, np.full(len(Yte), np.nan), None)
                     sc["NLL"] = None
                     sc["Cov90_ell"] = ellipsoid_coverage(Yte, S)
+                    # Common joined-row metrics (draws only: no density, SampleBall region),
+                    # on the same draws and the region calibration rows of this base.
+                    S_cal = sample_joint(
+                        [qc_m[d][reg] for d in range(D)],
+                        n_s,
+                        np.random.default_rng(cfg.seed + 9),
+                        R_m,
+                    )
+                    common_m = SK.joint_metrics(
+                        SK.sample_predictive(S),
+                        Yte,
+                        SK.sample_predictive(S_cal),
+                        Y[cal[reg]],
+                        qt_m,
+                        n_s,
+                        cfg.smoke,
+                        cfg.seed,
+                    )
+                    sc.update({k: v for k, v in common_m.items() if k not in sc})
+                    sc["ScoreCorrMeanAbs"] = score_corr
                     _row(
                         f"{m}+{base}",
                         {
@@ -274,6 +353,56 @@ class FMMultiTargetSuite(HarnessRunner):
                 except Exception as exc:  # noqa: BLE001 — row-level resilience
                     _row(
                         f"{m}+{base}",
+                        {"Base": base, "Notes": f"failed: {type(exc).__name__}: {exc}"[:300]},
+                    )
+            for m in SK.SKLAR_METHODS:
+                method = f"{m}+{base}"
+                if ladder is None:
+                    _row(method, {"Base": base, "PointOnly": point_only, "Notes": ladder_err})
+                    continue
+                set_harness_seed(cfg.seed)
+                try:
+                    t1 = perf_counter()
+                    rung = m.partition("+")[2]
+                    pred_test = SK.sklar_predictive(ladder, rung, q_test, Xte)
+                    pred_cal = SK.sklar_predictive(
+                        ladder, rung, [q_cal[d][reg] for d in range(D)], X[cal[reg]]
+                    )
+                    sc = SK.joint_metrics(
+                        pred_test, Yte, pred_cal, Y[cal[reg]], q_test, n_s, cfg.smoke, cfg.seed
+                    )
+                    name = ladder.chosen if rung == SK.SELECTED else rung
+                    _row(
+                        method,
+                        {
+                            **sc,
+                            "Base": base,
+                            "Rung": name,
+                            "ChosenRung": ladder.chosen,
+                            "DependenceScores": ladder.table,
+                            "DependenceMode": ladder.mode,
+                            "NDependence": ladder.n_dep,
+                            "NGate": ladder.n_gate,
+                            "ScoreCorrMeanAbs": ladder.score_corr,
+                            "RungFit_s": float(ladder.rungs[name].fit_time_),
+                            "train_s": fit_s + oof_s,
+                            "eval_s": perf_counter() - t1,
+                            "PointOnly": False,
+                            "Notes": (
+                                f"SklarJoint: {base} marginals (QuantileMarginals of the same grids) "
+                                f"+ {name}; normal scores "
+                                + (
+                                    f"out of fold ({SK.N_FOLDS} folds of the fit rows)"
+                                    if ladder.mode == "oof"
+                                    else "of the first half of the calibration split (held out)"
+                                )
+                                + f"; gate chose {ladder.chosen} {ladder.table}"
+                            ),
+                        },
+                    )
+                except Exception as exc:  # noqa: BLE001 — row-level resilience
+                    _row(
+                        method,
                         {"Base": base, "Notes": f"failed: {type(exc).__name__}: {exc}"[:300]},
                     )
         return rows

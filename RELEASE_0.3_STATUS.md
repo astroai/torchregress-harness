@@ -332,13 +332,13 @@ scripts/canfar_launch_release.sh report             # after all groups finish
 
 | Group | Jobs (suite x dataset) | Default replicas | Resources |
 |---|---:|---:|---|
-| tabular | 181 | 12 | 8 cores, 32 GB |
+| tabular | 186 | 12 | 8 cores, 32 GB |
 | tabular_big | 6 | 3 | 8 cores, 128 GB, 1 GPU |
 | sbi | 5 | 5 | 8 cores, 32 GB |
 | fm (foundation models) | 14 | 2 | 8 cores, 64 GB, 1 GPU |
 | image | 31 | 6 | 8 cores, 64 GB, 1 GPU |
 
-Counts as of 2026-11-25 (`tools/release_jobs.py`; `tests/test_release_jobs.py` pins them).
+Counts as of 2026-11-26 (`tools/release_jobs.py`; `tests/test_release_jobs.py` pins them).
 
 Every job runs seeds 0, 1, 2 at 60 epochs in strict data mode. Results land in
 `/arc/projects/astroai/torchregress/harness/runs/<RUN_TAG>/<group>/`, one JSON per

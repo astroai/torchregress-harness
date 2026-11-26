@@ -7,6 +7,7 @@ from statistics import NormalDist
 import numpy as np
 import pytest
 from suites.tabular import _fm_grid as G
+from suites.tabular import _fm_sklar as SK
 from suites.tabular import fm_multitarget as MT
 from suites.tabular import fm_uq_scenarios as M
 
@@ -119,13 +120,23 @@ def test_multitarget_smoke(monkeypatch: pytest.MonkeyPatch) -> None:
     Y = np.c_[X[:, 0] + 0.5 * e[:, 0], X[:, 1] + 0.5 * e[:, 1]]
     splits = {"X_train": X[:400], "y_train": Y[:400], "X_test": X[400:], "y_test": Y[400:]}
     rows = MT.FMMultiTargetSuite().run("toy", HarnessConfig(smoke=True, seed=0), splits=splits)
-    assert len(rows) == len(MT.JOINT_METHODS)
-    by = {r["Method"].split("/")[1].split("+")[0]: r for r in rows}
+    assert len(rows) == len(MT.JOINT_METHODS) + len(SK.SKLAR_METHODS)
+    by = {r["Method"].split("/")[1].rpartition("+")[0]: r for r in rows}
     for r in rows:
         assert not str(r.get("Notes", "")).startswith("failed"), r["Notes"]
         assert r["ES"] > 0 and 0 <= r["Cov90_ell"] <= 1
+        # every joined row, old and new, carries the common metrics
+        for key in ("CRPS_grid", "DependenceErr", "Coverage90_region", "ScoreCorrMeanAbs"):
+            assert r.get(key) is not None, (r["Method"], key)
     # residual correlation 0.8: the copula recovers it, independence cannot
     assert by["GaussCopula"]["CorrErr"] < by["Indep"]["CorrErr"]
+    # same marginal grids for every row of the base
+    assert len({round(r["CRPS_grid"], 12) for r in rows if "PITRecal" not in r["Method"]}) == 1
+    # draws-only rows have no density; Sklar rows other than Schaake have one
+    for m, r in by.items():
+        has = m.startswith("tr_Sklar") and "Schaake" not in m
+        assert (r["NLL"] is not None) == has, m
+    assert by["tr_Sklar+LadderSelected"]["Rung"] == by["tr_Sklar+LadderSelected"]["ChosenRung"]
 
 
 def test_copula_sampler_matches_correlation() -> None:
@@ -176,7 +187,10 @@ def test_multitarget_point_only(monkeypatch: pytest.MonkeyPatch) -> None:
     Y = np.c_[X[:, 0] + 0.5 * e[:, 0], X[:, 1] + 0.5 * e[:, 1]]
     splits = {"X_train": X[:400], "y_train": Y[:400], "X_test": X[400:], "y_test": Y[400:]}
     rows = MT.FMMultiTargetSuite().run("toy", HarnessConfig(smoke=True, seed=0), splits=splits)
-    assert len(rows) == 2 and all(r["PointOnly"] for r in rows)
+    assert len(rows) == 2 + len(SK.SKLAR_METHODS) and all(r["PointOnly"] for r in rows)
+    sklar = [r for r in rows if "tr_Sklar" in r["Method"]]
+    assert all(str(r["Notes"]).startswith("skipped: point-only") for r in sklar)
+    rows = [r for r in rows if "tr_Sklar" not in r["Method"]]
     by = {r["Method"].split("/")[1].split("+")[0]: r for r in rows}
     assert by["GaussCopula"]["CorrErr"] < by["Indep"]["CorrErr"]
     assert 0.8 <= by["GaussCopula"]["Cov90_marg"] <= 1.0

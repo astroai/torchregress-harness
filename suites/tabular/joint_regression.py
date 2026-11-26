@@ -38,11 +38,16 @@ calibration and recalibration splits are carved from the training split.
 Rows (same training budget for every trained row: the estimator defaults,
 hidden (128, 128), at most 300 epochs, patience 30, batch 256):
 
-* ``tr_JointRegressor_{auto,gaussian,mixture,flow,sklar}`` -- the estimator
+* ``tr_JointRegressor_{auto,gaussian,mixture,flow,sklar,energy}`` -- the estimator
   with each method; Notes carry the members, stacking weights, validation log
-  scores, dependence table, chosen rung and recalibration factors.
-* ``ladder_{Independence,SchaakeShuffle,GaussianCopula,
-  ConditionalGaussianCopula,FlowDependence}`` -- one ``QuantileNetworkEngine``
+  scores, dependence table, chosen rung and recalibration factors.  ``energy``
+  is the energy-score (engression-style) head: draws only, so it has no NLL or
+  HPD columns and its region is a sample-ball region; the ``engression`` row
+  is the official package on the same data.
+* ``ladder_{Independence,AffineIndependence,SchaakeShuffle,GaussianCopula,
+  AffineGaussianCopula,ConditionalGaussianCopula,MixtureDependence,
+  FlowDependence}`` (the
+  affine rungs also fit a location and scale of each normal score) -- one ``QuantileNetworkEngine``
   fitted once (standardised targets, as ``JointRegressor`` does), out-of-fold
   normal scores over 3 folds, then one row per dependence rung joined to the
   same marginals by ``SklarJoint``; the rung picked by ``select_dependence``
@@ -54,11 +59,29 @@ hidden (128, 128), at most 300 epochs, patience 30, batch 256):
   quantiles, bins on the quantile knots, 200 inverse-CDF draws) with the
   ladder's ``GaussianCopula``; ``ladder_GaussianCopula`` is the
   ``QuantileMarginals`` reference.
+* ``adapter_MixtureMarginals`` -- ``MixtureNetworkEngine`` marginals (per-target
+  Gaussian mixtures trained by likelihood) on the same rows and budget, with
+  the ladder's ``GaussianCopula``: the other built-in marginal engine.  The
+  ``tr_JointRegressor_{sklar,auto}`` rows record which engine their held-out
+  marginal score chose (``MarginalEngine``, ``MarginalScores``).
 * ``adapter_DensityEnsemble`` -- the bridge from the library's density heads:
   an ``ensemble.DensityEnsemble`` of 3 conditional spline flows (MLP encoder,
   3 NSF transforms, independent seeds, the same budget), mixture weights
   fitted on the recalibration split, wrapped by ``ConditionalModelJoint``
   (density and draws, no latent map, marginals by sampling).
+* ``adapter_CopulaSpline`` -- ``models.GaussianCopulaSplineHead`` (width 128,
+  8 bins) on an MLP encoder, trained by its exact masked NLL on every training
+  row (missing targets integrated out), same budget; predictive through
+  ``as_joint`` (``CopulaSplineJoint``: density, exact masks and marginals,
+  latent map).
+* ``region_SLS`` -- a region method, not a density: ``SLSLoss`` (the
+  ``multivariate_intervals`` recipe: K = 1 full frontier, 4 flow transforms,
+  warmup 50, early stopping on held-out region coverage with that suite's
+  patience) on the standardised complete training rows, ``SLSConformal`` on
+  the complete calibration rows, region through ``as_joint`` (``SLSRegion``).
+  Reports ``Coverage90_SLS``, the exact ``LogVolume90_SLS`` (data units),
+  ``WorstSlabCoverage90`` and ``CondCoverageGap`` next to the conformal
+  scores of the other rows.
 * ``recal_{None,Scale,Latent,Marginal}`` -- a Gaussian head
   (``JointRegressor(method="gaussian", recalibrate=False)``) made
   over-confident by shrinking its covariance by 4, then recalibrated on the
@@ -71,7 +94,8 @@ hidden (128, 128), at most 300 epochs, patience 30, batch 256):
   trees; skipped above d = 16), ``engression`` (engression, multivariate
   draws, 300 epochs) and ``torch_MVN_MLP`` (torch: the hand-written baseline,
   an MLP trained with the ``torch.distributions.MultivariateNormal`` NLL and
-  the same budget).  External packages are imported inside the row: when one
+  the same budget; its predictive goes through ``as_joint``).  External
+  packages are imported inside the row: when one
   is absent the row reads ``failed: ModuleNotFoundError``.
 * ``check_WeightedGroupConformal`` (synthetic designs) -- the unconditional
   Gaussian (whose miscoverage varies with ``x``) under a known covariate
@@ -111,6 +135,14 @@ Metrics (held-out test set):
   ``RegionCoverage90_interest`` from ``region(interest=[0, 1])``;
 * ``train_s``, ``eval_s``.
 
+Job splitting (full-size runs): ``TORCHREGRESS_JOINT_METHODS`` restricts the rows
+to a comma-separated list of methods or to the groups ``flow`` (the
+flow-sampled rows ``FLOW_SAMPLED``) and ``fast`` (all others);
+``TORCHREGRESS_JOINT_MAX_TEST=N`` scores every test metric of the run on the
+first ``N`` test rows (recorded as ``TestCap`` in each row).  The oracle density
+of the test rows is computed in every run, so ``NLLGapToOracle`` does not need
+the ``oracle_truth`` row in the same job.
+
 Caveats:
 
 * Smoke mode trains for at most 3 epochs on 300 rows (250 calibration and 250
@@ -142,6 +174,7 @@ from __future__ import annotations
 import copy
 import importlib.metadata as md
 import math
+import os
 import warnings
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -158,6 +191,7 @@ from torchregress.joint import (
     BinnedMarginals,
     ConditionalGaussianCopula,
     ConditionalModelJoint,
+    CopulaSplineJoint,
     DensityScore,
     DistributionJoint,
     FlowDependence,
@@ -175,6 +209,9 @@ from torchregress.joint import (
     MarginalRecalibrator,
     MaskedMarginalJoint,
     MaxResidualScore,
+    MixtureDependence,
+    MixtureMarginals,
+    MixtureNetworkEngine,
     QuantileMarginals,
     QuantileNetworkEngine,
     SampleBallScore,
@@ -183,6 +220,8 @@ from torchregress.joint import (
     ScaleRecalibrator,
     SchaakeShuffle,
     SklarJoint,
+    SLSRegion,
+    as_joint,
     conditional_coverage_gap,
     coverage_by_mask,
     dependence_error,
@@ -193,16 +232,19 @@ from torchregress.joint import (
     select_dependence,
     worst_slab_coverage,
 )
+from torchregress.losses import SLSConformal, SLSLoss
 from torchregress.losses.nflows import (
     NormalizingFlowLoss,
     create_flow_model,
     recommended_tail_bound,
 )
+from torchregress.models import GaussianCopulaSplineHead
 
 from harness.core import set_harness_seed
 from harness.devices import current_device
 from harness.runners import HarnessConfig, HarnessRunner
 from suites.tabular.density_parity import _scores as draw_scores
+from suites.tabular.multivariate_intervals import _MultiOutputMLP, _train_sls_early_stop
 
 N_FEATURES = 6
 ALPHA = 0.1
@@ -642,13 +684,17 @@ def _fit_regressor(ctx: _Ctx, method: str) -> _Fitted:
         "Members": list(model.members_),
         "StackingWeights": dict(zip(model.members_, weights, strict=True)),
         "ValLogScore": {k: round(v, 4) for k, v in model.validation_log_score_.items()},
+        "ValEnergyScore": {k: round(v, 4) for k, v in model.validation_energy_score_.items()},
+        "MarginalEngine": model.marginal_engine_,
+        "MarginalScores": {k: round(v, 4) for k, v in model.marginal_scores_.items()},
         "DependenceScores": {k: round(v, 4) for k, v in model.dependence_scores_.items()},
         "ChosenRung": model.dependence_,
         "RecalScale": None if model.scale_ is None else [round(float(s), 4) for s in model.scale_],
     }
     notes = (
         f"JointRegressor(method={method!r}); members={info['Members']}, "
-        f"weights={info['StackingWeights']}, rung={info['ChosenRung']}, "
+        f"weights={info['StackingWeights']}, marginals={info['MarginalEngine']}, "
+        f"rung={info['ChosenRung']}, "
         f"dependence={info['DependenceScores']}, recal_scale={info['RecalScale']}"
     )
     return _Fitted(
@@ -659,9 +705,12 @@ def _fit_regressor(ctx: _Ctx, method: str) -> _Fitted:
 # ---------------------------------------------------------------- the ladder
 _RUNGS = (
     "Independence",
+    "AffineIndependence",
     "SchaakeShuffle",
     "GaussianCopula",
+    "AffineGaussianCopula",
     "ConditionalGaussianCopula",
+    "MixtureDependence",
     "FlowDependence",
 )
 
@@ -710,9 +759,12 @@ def _ladder(ctx: _Ctx) -> dict[str, Any]:
     seed = int(ctx.cfg.seed)
     rungs = {
         "Independence": IndependenceDependence(),
+        "AffineIndependence": IndependenceDependence(affine=True),
         "SchaakeShuffle": SchaakeShuffle(),
         "GaussianCopula": GaussianCopula(),
+        "AffineGaussianCopula": GaussianCopula(affine=True),
         "ConditionalGaussianCopula": ConditionalGaussianCopula(seed=seed, **epochs),
+        "MixtureDependence": MixtureDependence(seed=seed, **epochs),
         "FlowDependence": FlowDependence(seed=seed, **epochs),
     }
     for rung in rungs.values():
@@ -823,6 +875,48 @@ def _adapter_row(ctx: _Ctx, method: str) -> _Fitted:
     )
     info = {"_train_s": lad["engine_s"] + float(lad["rungs"]["GaussianCopula"].fit_time_)}
     return _Fitted(_sklar_make(ctx, lad, "GaussianCopula", adapt), info=info, notes=notes)
+
+
+def _mixture_marginals_row(ctx: _Ctx) -> _Fitted:
+    """``MixtureNetworkEngine`` marginals on the ladder's rows, joined by its GaussianCopula."""
+    lad = _ladder(ctx)
+    b, dev = ctx.budget, ctx.dev
+    train = ctx.data["train"]
+    keep = _complete(train)
+    xm, xsd, ym, ysd = lad["stats"]
+    xs = _t((train["x"][keep] - xm) / xsd, dev)
+    ys = _t((train["y"][keep] - ym) / ysd, dev)
+    t0 = perf_counter()
+    engine = MixtureNetworkEngine(
+        hidden=b.hidden,
+        max_epochs=b.max_epochs,
+        patience=b.patience,
+        batch_size=b.batch_size,
+        lr=b.lr,
+        weight_decay=b.weight_decay,
+        seed=int(ctx.cfg.seed),
+    ).fit(xs, ys)
+    engine_s = perf_counter() - t0
+    loc, scale = _t(ym, dev), _t(ysd, dev)
+    copula = lad["rungs"]["GaussianCopula"]
+
+    def make(x: np.ndarray) -> JointPredictive:
+        xn = _t((x - xm) / xsd, dev)
+        with torch.no_grad():
+            marg = engine.predict(xn)
+            if not isinstance(marg, MixtureMarginals):
+                raise TypeError(f"MixtureNetworkEngine returned {type(marg).__name__}")
+            scores = copula.predictive(int(xn.shape[0]), xn)
+        return AffineJoint(SklarJoint(marg, scores), loc, scale)
+
+    notes = (
+        "MixtureNetworkEngine marginals (per-target Gaussian mixtures trained by likelihood, "
+        "same rows and budget as the ladder's quantile engine), joined by the ladder's "
+        "GaussianCopula (fitted on the quantile engine's out-of-fold scores); "
+        "ladder_GaussianCopula is the QuantileMarginals reference"
+    )
+    info = {"_train_s": engine_s + float(copula.fit_time_)}
+    return _Fitted(make, info=info, notes=notes)
 
 
 # ------------------------------------------------------------ recalibration
@@ -1047,14 +1141,150 @@ def _torch_mvn(ctx: _Ctx) -> _Fitted:
         with torch.no_grad():
             loc, tril = head(_t((x_new - xm) / xsd, dev))
         mvn = torch.distributions.MultivariateNormal(loc, scale_tril=tril)
-        return AffineJoint(DistributionJoint(mvn), loc_y, scale_y)
+        base = as_joint(mvn)  # dispatches a torch Distribution to DistributionJoint
+        if not isinstance(base, DistributionJoint):
+            raise TypeError(f"as_joint(MultivariateNormal) gave {type(base).__name__}")
+        return AffineJoint(base, loc_y, scale_y)
 
     notes = (
         "hand-written baseline: MLP -> (mean, Cholesky), torch.distributions.MultivariateNormal "
         "NLL on standardised targets, AdamW + early stopping (same budget), complete rows; "
-        "wrapped by DistributionJoint"
+        "wrapped by as_joint (DistributionJoint)"
     )
     return _Fitted(make, gaussian=True, info={"Epochs": epochs}, notes=notes)
+
+
+COPULA_WIDTH = 128
+COPULA_BINS = 8
+
+
+def _copula_spline(ctx: _Ctx) -> _Fitted:
+    """``GaussianCopulaSplineHead`` on an MLP encoder, exact masked NLL, through ``as_joint``."""
+    b, dev = ctx.budget, ctx.dev
+    train = ctx.data["train"]
+    x, y, obs = train["x"], train["y"], np.asarray(train["mask"])
+    xm, xsd, ym, ysd = _standardiser(x, y)
+    xs = _t((x - xm) / xsd, dev)
+    ys = _t(np.where(obs, (y - ym) / ysd, 0.0), dev)
+    mask = torch.as_tensor(obs).to(dev)
+    torch.manual_seed(int(ctx.cfg.seed))
+    width = b.hidden[-1]
+    layers: list[nn.Module] = []
+    w_in = xs.shape[1]
+    for h in b.hidden[:-1]:
+        layers += [nn.Linear(w_in, h), nn.SiLU()]
+        w_in = h
+    encoder = nn.Sequential(*layers, nn.Linear(w_in, width))
+    head = GaussianCopulaSplineHead(width, y.shape[1], width=COPULA_WIDTH, bins=COPULA_BINS)
+    model = nn.ModuleList([encoder, head]).to(dev)
+    gen = torch.Generator().manual_seed(int(ctx.cfg.seed))
+    perm = torch.randperm(len(x), generator=gen)
+    n_val = max(8, int(round(0.15 * len(x))))
+    val, tr = perm[:n_val].to(dev), perm[n_val:].to(dev)
+
+    def nll(idx: Tensor) -> Tensor:
+        # Exact NLL of the observed sub-vector (missing targets integrated out by the head).
+        return -head.intrinsic_log_prob(encoder(xs[idx]), ys[idx], mask[idx]).mean()
+
+    epochs = _fit_adam(model, nll, tr, val, b, gen)
+    loc_y, scale_y = _t(ym, dev), _t(ysd, dev)
+
+    def make(x_new: np.ndarray) -> JointPredictive:
+        with torch.no_grad():
+            context = encoder(_t((x_new - xm) / xsd, dev))
+        base = as_joint(head, context)
+        if not isinstance(base, CopulaSplineJoint):
+            raise TypeError(f"as_joint(GaussianCopulaSplineHead) gave {type(base).__name__}")
+        return AffineJoint(base, loc_y, scale_y)
+
+    notes = (
+        f"GaussianCopulaSplineHead (width {COPULA_WIDTH}, {COPULA_BINS} bins) on an MLP encoder, "
+        "exact masked NLL on every training row (missing targets integrated out), same budget; "
+        "predictive through as_joint (CopulaSplineJoint)"
+    )
+    return _Fitted(make, info={"Epochs": epochs}, notes=notes)
+
+
+def sls_region_row(ctx: _Ctx) -> dict[str, Any]:
+    """SLS regions: ``SLSLoss`` (multivariate_intervals recipe) + ``SLSConformal`` -> ``SLSRegion``."""
+    b, dev = ctx.budget, ctx.dev
+    train, cal, test = ctx.data["train"], ctx.data["cal"], ctx.data["test"]
+    keep = _complete(train)
+    x, y = train["x"][keep], train["y"][keep]
+    xm, xsd, ym, ysd = _standardiser(x, y)
+    d = y.shape[1]
+    hidden = b.hidden[-1]
+    t0 = perf_counter()
+    torch.manual_seed(int(ctx.cfg.seed))
+    model = _MultiOutputMLP(x.shape[1], hidden, out_dim=hidden).to(dev)
+    loss_fn = SLSLoss(
+        d=d,
+        context_dim=hidden,
+        K=1,
+        mode="full",
+        hidden_dim=64,
+        n_transforms=4,
+        tau=1.0 - ALPHA,
+        warmup_steps=50,
+    ).to(dev)
+    sls_cfg = HarnessConfig(
+        seed=int(ctx.cfg.seed),
+        epochs=b.max_epochs,
+        batch_size=b.batch_size,
+        lr=b.lr,
+        smoke=ctx.cfg.smoke,
+    )
+    info = _train_sls_early_stop(
+        model, loss_fn, _t((x - xm) / xsd, dev), _t((y - ym) / ysd, dev), sls_cfg
+    )
+    cal_keep = _complete(cal)
+    with torch.no_grad():
+        ctx_cal = model(_t((cal["x"][cal_keep] - xm) / xsd, dev))
+        conformal = SLSConformal(loss_fn, alpha=ALPHA)
+        conformal.calibrate(ctx_cal, _t((cal["y_full"][cal_keep] - ym) / ysd, dev))
+        train_s = perf_counter() - t0
+        t1 = perf_counter()
+        region = as_joint(conformal, model(_t((test["x"] - xm) / xsd, dev)))
+        if not isinstance(region, SLSRegion):
+            raise TypeError(f"as_joint(SLSConformal) gave {type(region).__name__}")
+        y_std = _t((test["y_full"] - ym) / ysd, dev)
+        covered = region.contains(y_std).cpu()
+    # Volumes in data units: the standardisation adds sum_j log sd_j.
+    lv, lv_se, inf_frac = _volume(region, ctx.budget.volume_samples)
+    shift = float(np.log(ysd).sum())
+    x_test = torch.as_tensor(test["x"], dtype=torch.float64)
+    slab = worst_slab_coverage(
+        x_test, covered, n_directions=b.slab_directions, seed=int(ctx.cfg.seed)
+    )
+    gap = conditional_coverage_gap(x_test, covered, ALPHA, seed=int(ctx.cfg.seed))
+    out: dict[str, Any] = {
+        "RegionType": type(region).__name__,
+        "DefaultScore": "SLS",
+        "Coverage90_SLS": float(covered.double().mean()),
+        "LogVolume90_SLS": None if lv is None else lv + shift,
+        "LogVolume90SE_SLS": lv_se,
+        "WorstSlabCoverage90": float(slab.coverage),
+        "WorstSlabCoverage90SE": float(slab.standard_error),
+        "CondCoverageGap": float(gap.brier),
+        "CondCoverageGapSE": float(gap.brier_se),
+        "CondCoverageGapP": float(gap.p_value),
+        "NCal": int(cal_keep.sum()),
+        "NCalComplete": int(cal_keep.sum()),
+        "SLSBestEpoch": info["best_epoch"],
+        "SLSEpochs": info["epochs_run"],
+        "SLSValRegionCoverage": info["val_region_coverage"],
+        "train_s": train_s,
+        "eval_s": perf_counter() - t1,
+    }
+    if inf_frac > 0:
+        out["LogVolume90InfFrac_SLS"] = inf_frac
+    out["_notes"] = (
+        "SLSLoss (K=1, full frontier, 4 flow transforms, tau=0.9, warmup 50; "
+        "multivariate_intervals recipe, early stopping on held-out region coverage) on "
+        "standardised complete training rows, SLSConformal on the complete calibration rows, "
+        "region through as_joint (SLSRegion); log-volume in data units"
+    )
+    return out
 
 
 def _ngboost(ctx: _Ctx) -> _Fitted:
@@ -1441,18 +1671,21 @@ def weighted_group_check(ctx: _Ctx) -> dict[str, Any]:
 
 
 # -------------------------------------------------------------------- rows
-_TR = [f"tr_JointRegressor_{m}" for m in ("auto", "gaussian", "mixture", "flow", "sklar")]
+_TR = [f"tr_JointRegressor_{m}" for m in ("auto", "gaussian", "mixture", "flow", "sklar", "energy")]
 _LADDER = [f"ladder_{r}" for r in _RUNGS]
 _ADAPTERS = [
     "adapter_GaussianMarginals",
     "adapter_BinnedMarginals",
     "adapter_SampleMarginals",
+    "adapter_MixtureMarginals",
     "adapter_DensityEnsemble",
+    "adapter_CopulaSpline",
 ]
+_SLS = "region_SLS"
 _RECAL = ["recal_None", "recal_Scale", "recal_Latent", "recal_Marginal"]
 _BASELINES = ["baseline_UnconditionalGaussian", "torch_MVN_MLP", "ngboost_MVN", "engression"]
 _CHECK = "check_WeightedGroupConformal"
-_REAL_METHODS = [*_TR, *_LADDER, *_ADAPTERS, *_RECAL, *_BASELINES]
+_REAL_METHODS = [*_TR, *_LADDER, *_ADAPTERS, *_RECAL, *_BASELINES, _SLS]
 _SYNTHETIC_METHODS = ["oracle_truth", *_REAL_METHODS, _CHECK]
 
 _LIBRARY = {
@@ -1473,8 +1706,42 @@ _NOTES = {
 }
 
 
+# Rows that draw from a conditional flow for their Monte Carlo moments, HPD levels and
+# volumes: the slow ones at full size (job splitting, see METHODS_ENV).
+FLOW_SAMPLED = (
+    "tr_JointRegressor_auto",
+    "tr_JointRegressor_flow",
+    "tr_JointRegressor_sklar",
+    "ladder_FlowDependence",
+    "adapter_DensityEnsemble",
+)
+# Job splitting for full-size runs: a comma-separated list of methods, or the groups
+# "flow" (FLOW_SAMPLED) and "fast" (every other method), restricts the rows of a run.
+METHODS_ENV = "TORCHREGRESS_JOINT_METHODS"
+# Optional cap on the test rows (all test metrics of the run use the first N rows).
+MAX_TEST_ENV = "TORCHREGRESS_JOINT_MAX_TEST"
+
+
 def methods_for(dataset: str) -> list[str]:
-    return list(_SYNTHETIC_METHODS) if dataset in DESIGNS else list(_REAL_METHODS)
+    methods = list(_SYNTHETIC_METHODS) if dataset in DESIGNS else list(_REAL_METHODS)
+    wanted = {m.strip() for m in os.environ.get(METHODS_ENV, "").split(",") if m.strip()}
+    if not wanted:
+        return methods
+    if "flow" in wanted:
+        wanted |= set(FLOW_SAMPLED)
+    if "fast" in wanted:
+        wanted |= {m for m in methods if m not in FLOW_SAMPLED}
+    return [m for m in methods if m in wanted]
+
+
+def _cap_test(data: dict[str, Any]) -> int | None:
+    cap = int(os.environ.get(MAX_TEST_ENV, "0") or 0)
+    if cap <= 0:
+        return None
+    for part in ("test", "test_shift"):
+        if part in data:
+            data[part] = {k: v[:cap] for k, v in data[part].items()}
+    return cap
 
 
 def _fit(ctx: _Ctx, method: str) -> _Fitted:
@@ -1493,6 +1760,10 @@ def _fit(ctx: _Ctx, method: str) -> _Fitted:
         return _ladder_row(ctx, method.removeprefix("ladder_"))
     if method == "adapter_DensityEnsemble":
         return _density_ensemble(ctx)
+    if method == "adapter_CopulaSpline":
+        return _copula_spline(ctx)
+    if method == "adapter_MixtureMarginals":
+        return _mixture_marginals_row(ctx)
     if method in _ADAPTERS:
         return _adapter_row(ctx, method)
     if method in _RECAL:
@@ -1551,6 +1822,10 @@ class JointRegressionSuite(HarnessRunner):
             return f"Sklar ladder rung {method.removeprefix('ladder_')} on shared marginals"
         if method == "adapter_DensityEnsemble":
             return "DensityEnsemble of conditional flows through ConditionalModelJoint"
+        if method == "adapter_CopulaSpline":
+            return "GaussianCopulaSplineHead through as_joint (CopulaSplineJoint)"
+        if method == _SLS:
+            return "SLSLoss + SLSConformal region through as_joint (SLSRegion)"
         if method in _ADAPTERS:
             return f"marginal adapter {method.removeprefix('adapter_')} + GaussianCopula"
         if method in _RECAL:
@@ -1562,6 +1837,8 @@ class JointRegressionSuite(HarnessRunner):
         }.get(method, "")
 
     def _row(self, ctx: _Ctx, method: str) -> dict[str, Any]:
+        if method == _SLS:
+            return sls_region_row(ctx)
         if method == _CHECK:
             t0 = perf_counter()
             out = weighted_group_check(ctx)
@@ -1624,7 +1901,14 @@ class JointRegressionSuite(HarnessRunner):
                 }
                 for m in methods_for(dataset_name)
             ]
+        test_cap = _cap_test(data)
         ctx = _Ctx(dataset_name, design, data, cfg, budget_for(cfg), _device())
+        if design is not None:
+            # The oracle density of the test rows, so a run without the oracle_truth row
+            # (a job split) still reports NLLGapToOracle.
+            oracle = oracle_predictive(design, data["test"]["x"], ctx.dev)
+            with torch.no_grad():
+                ctx.oracle_lp = oracle.log_prob(_t(data["test"]["y_full"], ctx.dev)).cpu()
         rows: list[dict[str, Any]] = []
         for method in methods_for(dataset_name):
             set_harness_seed(cfg.seed)
@@ -1645,13 +1929,8 @@ class JointRegressionSuite(HarnessRunner):
                 with warnings.catch_warnings(record=True) as caught:
                     warnings.simplefilter("always")
                     metrics = self._row(ctx, method)
-                if method == "oracle_truth":
-                    test = data["test"]
-                    oracle = _fit(ctx, method).make(test["x"])
-                    with torch.no_grad():
-                        ctx.oracle_lp = oracle.log_prob(_t(test["y_full"], ctx.dev)).cpu()
-                    metrics["NLLGapToOracle"] = 0.0
-                    metrics["NLLGapSE"] = 0.0
+                if test_cap is not None:
+                    metrics["TestCap"] = test_cap
                 skip = metrics.pop("_skip", None)
                 note = skip or metrics.pop("_notes", None) or self.method_notes(method)
                 seen = sorted(

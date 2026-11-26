@@ -20,6 +20,10 @@ implementation alone:
 
 ``sbi_NPE_NSF`` is a reference row: sbi's own NPE trainer and defaults
 (``append_simulations(theta=y, x=X)``), i.e. sbi used out of the box.
+``torchregress_JointRegressor`` is its counterpart: ``JointRegressor()`` used out
+of the box (its own splits, stacking and recalibration; it holds out 40% of the
+rows up to 20,000 per split, so it trains on fewer rows than the shared-trainer
+rows below 100,000 rows).
 
 ``torchregress_CopulaSpline`` (``GaussianCopulaSplineHead``: full-covariance
 Gaussian base, per-coordinate monotone splines) is a joint spline flow with a
@@ -324,6 +328,7 @@ class DensityParitySuite(HarnessRunner):
                     "torchregress_CopulaSpline",
                     "sbi_MDN",
                     "sbi_NPE_NSF",
+                    "torchregress_JointRegressor",
                 )
                 if m in wanted
             ]
@@ -343,6 +348,7 @@ class DensityParitySuite(HarnessRunner):
             "torchregress_CopulaSpline",
             "sbi_MDN",
             "sbi_NPE_NSF",
+            "torchregress_JointRegressor",
         ]
 
     def library_name(self, method: str) -> str:
@@ -382,6 +388,10 @@ class DensityParitySuite(HarnessRunner):
             ),
             "sbi_MDN": "sbi posterior_nn('mdn') K=10 full covariance, shared encoder as embedding_net; shared trainer",
             "sbi_NPE_NSF": "reference: sbi NPE trainer and defaults (5 transforms, 50 hidden, own early stopping)",
+            "torchregress_JointRegressor": (
+                "reference: torchregress.joint.JointRegressor() out of the box (stacked Gaussian, "
+                "mixture, Sklar and flow heads, own splits and early stopping, scale recalibration)"
+            ),
         }[method]
 
     # ------------------------------------------------------------------
@@ -680,6 +690,29 @@ class DensityParitySuite(HarnessRunner):
         lp_s = np.asarray(flow.log_prob(flat)).reshape(len(Xte), N_EVAL_SAMPLES)
         return lp, samples, lp_s, n_params
 
+    def _joint_regressor(self, X: np.ndarray, Y: np.ndarray, cfg: HarnessConfig) -> Any:
+        """``JointRegressor`` with its defaults (3 epochs in smoke mode), on the run's device."""
+        from torchregress.joint import JointRegressor
+
+        kwargs: dict[str, Any] = {"max_epochs": 3} if cfg.smoke else {}
+        model = JointRegressor(device=str(current_device()), seed=int(cfg.seed), **kwargs)
+        return model.fit(X, Y)
+
+    @staticmethod
+    def _joint_log_prob_and_sample(
+        model: Any, Xte: np.ndarray, Yte: np.ndarray, n_s: int
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Test log density, draws ``[N, S, D]`` and their log density, in row chunks."""
+        lps, draws, lp_draws = [], [], []
+        for start in range(0, len(Xte), 250):
+            pred = model.predict(Xte[start : start + 250])
+            with torch.no_grad():
+                lps.append(pred.log_prob(Yte[start : start + 250]).cpu().numpy())
+                s = pred.sample(n_s)
+                draws.append(s.cpu().numpy())
+                lp_draws.append(pred.log_prob(s).cpu().numpy())
+        return np.concatenate(lps), np.concatenate(draws), np.concatenate(lp_draws)
+
     def _sbi_npe(self, X: np.ndarray, Y: np.ndarray, cfg: HarnessConfig) -> dict[str, Any]:
         from sbi.inference import NPE
         from sbi.utils import BoxUniform
@@ -742,8 +775,12 @@ class DensityParitySuite(HarnessRunner):
                 "SyntheticFallback": bool(splits.get("_synthetic_fallback", False)),
                 "Device": str(current_device()),
             }
-            if self._image_channels is not None and method in ("pzflow_NSF", "sbi_NPE_NSF"):
-                continue  # pzflow takes tabular columns only; NPE reference is tabular-only
+            if self._image_channels is not None and method in (
+                "pzflow_NSF",
+                "sbi_NPE_NSF",
+                "torchregress_JointRegressor",
+            ):
+                continue  # pzflow and JointRegressor take tabular columns; NPE reference too
             if is_big(len(X)) and method in _OWN_TRAINER:
                 rows.append(
                     {
@@ -759,11 +796,25 @@ class DensityParitySuite(HarnessRunner):
             try:
                 reset_peak_memory()
                 t0 = perf_counter()
+                extra_notes = ""
                 if method == "pzflow_NSF":
                     lp, samples, lp_s, n_params = self._pzflow(X, Y, Xte, Yte, cfg)
                     epochs = int(cfg.epochs)
                     fit_s = perf_counter() - t0
                     t1 = perf_counter()
+                elif method == "torchregress_JointRegressor":
+                    model = self._joint_regressor(X, Y, cfg)
+                    epochs, n_params = -1, None
+                    fit_s = perf_counter() - t0
+                    t1 = perf_counter()
+                    lp, samples, lp_s = self._joint_log_prob_and_sample(model, Xte, Yte, n_s)
+                    weights = [round(float(w), 3) for w in model.weights_.tolist()]
+                    extra_notes = (
+                        f"; members {model.members_} weights {weights}; "
+                        f"dependence {model.dependence_}; batch {model.batch_size_}; "
+                        f"rows train/val/recal/conformal {model.n_train_}/{model.n_val_}/"
+                        f"{model.n_recal_}/{model.n_conformal_}"
+                    )
                 else:
                     if method == "sbi_NPE_NSF":
                         state = self._sbi_npe(X, Y, cfg)
@@ -797,7 +848,7 @@ class DensityParitySuite(HarnessRunner):
                         "train_s": fit_s,
                         "eval_s": perf_counter() - t1,
                         "PeakGPUMemMB": peak_memory_mb(),
-                        "Notes": self.method_notes(method),
+                        "Notes": self.method_notes(method) + extra_notes,
                     }
                 )
             except Exception as exc:  # noqa: BLE001 — row-level resilience
