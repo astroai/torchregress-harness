@@ -38,6 +38,7 @@ from suites.tabular.fm_uq_scenarios import FMUQScenariosSuite
 from suites.tabular.foundation_model import FoundationModelSuite
 from suites.tabular.freia_parity import FreiaParitySuite
 from suites.tabular.imbalanced_representation import ImbalancedRepresentationSuite
+from suites.tabular.joint_regression import JointRegressionSuite
 from suites.tabular.known_covariance import KnownCovarianceSuite
 from suites.tabular.label_shift import LabelShiftSuite
 from suites.tabular.likelihood_inference import LikelihoodInferenceSuite
@@ -94,6 +95,7 @@ ALL_SUITES: dict[str, type[HarnessRunner]] = {
     "likelihood_ratio": LikelihoodRatioSuite,
     "likelihood_inference": LikelihoodInferenceSuite,
     "known_covariance": KnownCovarianceSuite,
+    "joint_regression": JointRegressionSuite,
     "neyman_sets": NeymanSetsSuite,
     "streaming_tta": StreamingTTASuite,
     "causal": CausalSuite,

@@ -231,4 +231,25 @@ ALLOWLIST: dict[str, str] = {
     "NormalEquationsSolution": _RESULT,
     "batched_iteratively_reweighted_fit": "batched IRLS for many independent rows; no harness suite yet",
     "solve_normal_equations": "bounded normal-equation solver used by batched IRLS; no suite calls it directly",
+    # ------------------------------------------------------------------- joint
+    # Bases and the predictives / regions that covered joint estimators return
+    # (each scored through the joint_regression row named).
+    "ConformalScore": _BASE,
+    "Dependence": _BASE,
+    "Marginals": _BASE,
+    "MarginalEngine": "abstract per-target engine interface; QuantileNetworkEngine is the covered implementation",
+    "JointRegion": "region returned by JointConformal.region / JointRegressor.region (covered); coverage and log-volume scored in joint_regression",
+    "FlowJoint": "predictive returned by FlowDependence and the flow head of JointRegressor (ladder_FlowDependence, tr_JointRegressor_flow rows)",
+    "MixtureJoint": "stacked predictive returned by JointRegressor(method='auto') (tr_JointRegressor_auto row)",
+    "ProjectedJoint": "draws-only result of JointPredictive.marginal on heads without exact marginals (nuisance-design _interest columns)",
+    "TemplateJoint": "predictive returned by SchaakeShuffle.predictive (ladder_SchaakeShuffle row)",
+    "LatentRecalibratedJoint": "predictive returned by LatentRecalibrator.transform (recal_Latent row)",
+    "CoverageByMask": _RESULT,
+    "CoverageGap": _RESULT,
+    "DependenceError": _RESULT,
+    "HPDCalibration": _RESULT,
+    "NEESConsistency": _RESULT,
+    "PreRankHistograms": _RESULT,
+    "WorstSlabCoverage": _RESULT,
+    "MarginalRecalibratedJoint": "predictive returned by MarginalRecalibrator.transform on a Gaussian (recal_Marginal row)",
 }

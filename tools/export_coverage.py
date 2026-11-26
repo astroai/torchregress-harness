@@ -48,6 +48,7 @@ MODULES: tuple[str, ...] = (
     "semi_supervised",
     "constraints",
     "models",
+    "joint",
 )
 SUITES_DIR = _REPO / "suites"
 DEFAULT_MD = _REPO / "EXPORT_COVERAGE.md"

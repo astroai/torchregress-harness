@@ -602,6 +602,7 @@
           "fm_uq_scenarios",
           "foundation_model",
           "image_density_parity",
+          "joint_regression",
           "likelihoods",
           "multivariate_intervals",
           "noise_aware_density",
@@ -727,6 +728,7 @@
           "fm_multitarget",
           "freia_parity",
           "image_density_parity",
+          "joint_regression",
           "keypoint_regression",
           "likelihood_inference",
           "likelihood_ratio",
@@ -1205,6 +1207,7 @@
           "fm_multitarget",
           "freia_parity",
           "image_density_parity",
+          "joint_regression",
           "keypoint_regression",
           "likelihood_inference",
           "likelihood_ratio",
@@ -1327,6 +1330,7 @@
       "recommended_tail_bound": {
         "suites": [
           "distributional_bins",
+          "joint_regression",
           "multivariate_intervals",
           "sbi_parity"
         ],
@@ -2164,6 +2168,7 @@
           "image_density_parity",
           "image_ensembles_uq",
           "image_robust",
+          "joint_regression",
           "keypoint_regression",
           "likelihoods",
           "multi_source",
@@ -2258,6 +2263,7 @@
       },
       "DensityEnsemble": {
         "suites": [
+          "joint_regression",
           "multivariate_intervals"
         ],
         "status": "covered",
@@ -3253,6 +3259,7 @@
         "suites": [
           "fm_multitarget",
           "image_density_parity",
+          "joint_regression",
           "noise_aware_density"
         ],
         "status": "covered",
@@ -3261,7 +3268,8 @@
       "GaussianCopulaSplineHead": {
         "suites": [
           "fm_multitarget",
-          "image_density_parity"
+          "image_density_parity",
+          "joint_regression"
         ],
         "status": "covered",
         "reason": ""
@@ -3278,6 +3286,7 @@
         "suites": [
           "fm_multitarget",
           "image_density_parity",
+          "joint_regression",
           "noise_aware_density"
         ],
         "status": "covered",
@@ -3341,6 +3350,7 @@
         "suites": [
           "fm_multitarget",
           "image_density_parity",
+          "joint_regression",
           "noise_aware_density"
         ],
         "status": "covered",
@@ -3374,7 +3384,366 @@
         "suites": [
           "fm_multitarget",
           "image_density_parity",
+          "joint_regression",
           "noise_aware_density"
+        ],
+        "status": "covered",
+        "reason": ""
+      }
+    },
+    "joint": {
+      "AffineJoint": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "BinnedMarginals": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "ConditionalGaussianCopula": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "ConditionalModelJoint": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "ConformalScore": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "abstract base class; exercised through its covered subclasses"
+      },
+      "CoverageByMask": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "result container returned by a covered estimator; not called directly"
+      },
+      "CoverageGap": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "result container returned by a covered estimator; not called directly"
+      },
+      "DensityScore": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "Dependence": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "abstract base class; exercised through its covered subclasses"
+      },
+      "DependenceError": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "result container returned by a covered estimator; not called directly"
+      },
+      "DistributionJoint": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "FlowDependence": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "FlowJoint": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "predictive returned by FlowDependence and the flow head of JointRegressor (ladder_FlowDependence, tr_JointRegressor_flow rows)"
+      },
+      "GaussianCopula": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "GaussianJoint": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "GaussianMarginals": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "HPDCalibration": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "result container returned by a covered estimator; not called directly"
+      },
+      "HPDScore": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "IndependenceDependence": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "JointConformal": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "JointPredictive": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "JointRegion": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "region returned by JointConformal.region / JointRegressor.region (covered); coverage and log-volume scored in joint_regression"
+      },
+      "JointRegressor": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "LatentRecalibratedJoint": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "predictive returned by LatentRecalibrator.transform (recal_Latent row)"
+      },
+      "LatentRecalibrator": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "LatentScore": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "MahalanobisScore": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "MarginalEngine": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "abstract per-target engine interface; QuantileNetworkEngine is the covered implementation"
+      },
+      "MarginalRecalibratedJoint": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "predictive returned by MarginalRecalibrator.transform on a Gaussian (recal_Marginal row)"
+      },
+      "MarginalRecalibrator": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "Marginals": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "abstract base class; exercised through its covered subclasses"
+      },
+      "MaskedMarginalJoint": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "MaxResidualScore": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "MixtureJoint": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "stacked predictive returned by JointRegressor(method='auto') (tr_JointRegressor_auto row)"
+      },
+      "NEESConsistency": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "result container returned by a covered estimator; not called directly"
+      },
+      "PreRankHistograms": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "result container returned by a covered estimator; not called directly"
+      },
+      "ProjectedJoint": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "draws-only result of JointPredictive.marginal on heads without exact marginals (nuisance-design _interest columns)"
+      },
+      "QuantileMarginals": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "QuantileNetworkEngine": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "SampleBallScore": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "SampleJoint": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "SampleMarginals": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "ScaleRecalibrator": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "SchaakeShuffle": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "SklarJoint": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "TemplateJoint": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "predictive returned by SchaakeShuffle.predictive (ladder_SchaakeShuffle row)"
+      },
+      "WorstSlabCoverage": {
+        "suites": [],
+        "status": "allowlisted",
+        "reason": "result container returned by a covered estimator; not called directly"
+      },
+      "conditional_coverage_gap": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "coverage_by_mask": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "dependence_error": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "hpd_calibration": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "latent_calibration_error": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "nees_consistency": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "prerank_histograms": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "select_dependence": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "worst_slab_coverage": {
+        "suites": [
+          "joint_regression"
         ],
         "status": "covered",
         "reason": ""
@@ -3382,12 +3751,12 @@
     }
   },
   "summary": {
-    "exports": 479,
-    "covered": 315,
-    "allowlisted": 164,
+    "exports": 535,
+    "covered": 353,
+    "allowlisted": 182,
     "uncovered": 0,
-    "unique_names": 478,
-    "unique_covered": 314
+    "unique_names": 534,
+    "unique_covered": 352
   },
   "stale_allowlist": []
 }

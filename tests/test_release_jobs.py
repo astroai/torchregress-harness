@@ -35,7 +35,7 @@ def test_new_suites_and_models_are_scheduled() -> None:
     tab = {s for s, _ in jobs("tabular")}
     assert {"orthogonal_inference", "constrained_outputs", "calibration"} <= tab
     assert "semi_supervised" in tab
-    assert {"likelihood_inference", "neyman_sets", "known_covariance"} <= tab
+    assert {"likelihood_inference", "neyman_sets", "known_covariance", "joint_regression"} <= tab
     tab_pairs = set(jobs("tabular"))
     assert {("semi_supervised", "diabetes"), ("semi_supervised", "ssl_friedman")} <= tab_pairs
     families = ("skewnormal", "skewt", "johnsonsu", "sinharcsinh", "gev", "beta")
@@ -62,4 +62,4 @@ def test_group_job_counts() -> None:
     """Job counts quoted in RELEASE_0.3_STATUS.md (update both together)."""
     counts = {g: len(jobs(g)) for g in ("tabular", *GROUPS)}
     assert len(jobs("tabular_big")) == 6
-    assert counts == {"tabular": 171, "sbi": 5, "fm": 14, "image": 31}
+    assert counts == {"tabular": 181, "sbi": 5, "fm": 14, "image": 31}

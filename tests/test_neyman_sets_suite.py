@@ -16,8 +16,10 @@ from suites.tabular.neyman_sets import (
     LEVEL_TAGS,
     LEVELS,
     SMOKE_BUDGET,
+    UNDER_COVERAGE_MARGIN,
     GaussianMeanSigmaNuisance,
     NeymanSetsSuite,
+    _prepare,
     bounded_gaussian_critical_values,
     bounded_gaussian_statistic,
     feldman_cousins_poisson_intervals,
@@ -46,6 +48,14 @@ PER_LEVEL_METRICS = (
     "BinnedMaxAbsDiffVsToys",
     "SmoothFlaggedFrac",
     "SmoothMaxAbsDiffVsToys",
+)
+EXACT_COVERAGE_METRICS = ("ExactCoverageMin", "ExactCoverageMean", "ExactUnderFrac")
+BOUNDED_DESIGNS = ("neyman_bounded_gaussian_mean", "neyman_poisson_background")
+LIBRARY_ROWS = (
+    "tr_Neyman_LearnedCV",
+    "tr_Neyman_KNN",
+    "tr_Neyman_KNN_Rescored",
+    "tr_Neyman_KNN_Rescored_Conf95",
 )
 PROVENANCE_KEYS = (
     "Method",
@@ -83,11 +93,15 @@ def test_suite_metadata() -> None:
         "neyman_gaussian_mean_sigma_nuisance",
     ]
     assert suite.methods() == list(dict.fromkeys(suite.methods()))
-    assert suite.library_name("tr_Neyman_LearnedCV") == "torchregress"
+    for method in LIBRARY_ROWS:
+        assert suite.library_name(method) == "torchregress"
+        assert suite.method_notes(method)
     for method in ("exact_FeldmanCousins", "exact_reference", "wilks_asymptotic"):
         assert suite.library_name(method) == "reference"
     for name in DESIGNS:
         assert set(suite.design_methods(name)) <= set(suite.methods())
+        # Every torchregress row is on every design, ahead of the references.
+        assert suite.design_methods(name)[: len(LIBRARY_ROWS)] == list(LIBRARY_ROWS)
     assert "central_classical" not in suite.design_methods("neyman_gaussian_mean_sigma_nuisance")
     assert "exact_reference" in suite.design_methods("neyman_gaussian_mean_sigma_nuisance")
 
@@ -274,7 +288,19 @@ def test_smoke_rows_follow_the_schema(
         # Nested levels: the 68.27 % set is inside the 90 % set.
         assert row["MeanWidth68"] <= row["MeanWidth90"]
         assert row["CoverageMean68"] < row["CoverageMean90"]
-    assert rows["tr_Neyman_LearnedCV"]["Library"] == "torchregress"
+        # Toy-free coverage on the designs with an outcome sum, and only there.
+        for metric in EXACT_COVERAGE_METRICS:
+            for tag in LEVEL_TAGS:
+                if name in BOUNDED_DESIGNS:
+                    assert 0.0 <= row[f"{metric}{tag}"] <= 1.0, (method, metric, tag)
+                else:
+                    assert f"{metric}{tag}" not in row
+        if name in BOUNDED_DESIGNS:
+            assert "exact coverage by" in row["Notes"]
+    for method in LIBRARY_ROWS:
+        assert rows[method]["Library"] == "torchregress"
+    for method in LIBRARY_ROWS[1:]:
+        assert "neighbours (library default)" in rows[method]["Notes"]
 
 
 @pytest.mark.parametrize("name", list(DESIGNS))
@@ -293,6 +319,74 @@ def test_smoke_exact_reference_covers(
         # smoke budget, not an accuracy claim; the row keeps the number).
         learned = rows["tr_Neyman_LearnedCV"]
         assert abs(learned[f"CoverageMean{tag}"] - level) < 0.05
+
+
+@pytest.mark.parametrize("name", BOUNDED_DESIGNS)
+def test_smoke_exact_coverage_columns(
+    name: str, smoke_rows: dict[str, dict[str, dict[str, Any]]]
+) -> None:
+    rows = smoke_rows[name]
+    for level, tag in zip(LEVELS, LEVEL_TAGS):
+        # The exact construction covers at every bank point: probability sums
+        # over the counts (Poisson) and over the cells it was built on (Gaussian).
+        exact = rows["exact_FeldmanCousins"]
+        assert exact[f"ExactCoverageMin{tag}"] >= level - 1e-9
+        assert exact[f"ExactUnderFrac{tag}"] == 0.0
+        standard_error = math.sqrt(level * (1 - level) / SMOKE_BUDGET.n_toys)
+        for method, row in rows.items():
+            assert row[f"ExactCoverageMin{tag}"] <= row[f"ExactCoverageMean{tag}"]
+            under = row[f"ExactCoverageMin{tag}"] < level - UNDER_COVERAGE_MARGIN
+            assert (row[f"ExactUnderFrac{tag}"] > 0.0) == under, (method, tag)
+            # The toy grid is a subset of the bank: its minimum cannot sit below
+            # the exact minimum by more than toy noise (4 binomial standard errors).
+            floor = row[f"ExactCoverageMin{tag}"] - 4 * standard_error
+            assert row[f"CoverageMin{tag}"] >= floor, (method, tag)
+
+
+def test_smoke_rescored_knn_repairs_poisson_under_coverage(
+    smoke_rows: dict[str, dict[str, dict[str, Any]]],
+) -> None:
+    """Exact (pmf-sum) minimum coverage over mu in [0, 16], 4000 calibration pairs.
+
+    Observed at this budget (seed 0), 68.27 % / 90 %: MLP 0.547 / 0.856, plain
+    k-NN 0.547 / 0.840, re-scored 0.659 / 0.877, re-scored with confidence 0.95
+    0.667 / 0.898.  The margins asked below are about half the observed gaps
+    (0.112 at 68.27 %; 0.021 to the MLP and 0.037 to plain k-NN at 90 %).
+    """
+    rows = smoke_rows["neyman_poisson_background"]
+    rescored = rows["tr_Neyman_KNN_Rescored"]
+    certified = rows["tr_Neyman_KNN_Rescored_Conf95"]
+    for tag, margin in (("68", 0.05), ("90", 0.01)):
+        for pooled in ("tr_Neyman_LearnedCV", "tr_Neyman_KNN"):
+            gap = rescored[f"ExactCoverageMin{tag}"] - rows[pooled][f"ExactCoverageMin{tag}"]
+            assert gap > margin, (pooled, tag, gap)
+            assert rescored[f"ExactUnderFrac{tag}"] < rows[pooled][f"ExactUnderFrac{tag}"]
+        # Larger critical values at every mu: coverage and width can only grow.
+        assert certified[f"ExactCoverageMin{tag}"] >= rescored[f"ExactCoverageMin{tag}"]
+        assert certified[f"ExactUnderFrac{tag}"] <= rescored[f"ExactUnderFrac{tag}"]
+        assert certified[f"MeanWidth{tag}"] >= rescored[f"MeanWidth{tag}"]
+
+
+@pytest.mark.parametrize("name", list(DESIGNS))
+def test_confidence_bound_critical_values_are_never_below_the_rescored_ones(name: str) -> None:
+    suite = NeymanSetsSuite()
+    config = HarnessConfig(seed=0, smoke=True)
+    design = DESIGNS[name](SMOKE_BUDGET)
+    data = _prepare(design, int(config.seed))
+    if design.nuisance is None:
+        queries = torch.from_numpy(design.bank).unsqueeze(-1)
+    else:  # the grid of true (mu, sigma) and a slice of the calibration parameters
+        queries = torch.cat([torch.from_numpy(design.truth_theta), data.calibration_theta[:500]])
+    critical = {}
+    for method in ("tr_Neyman_KNN_Rescored", "tr_Neyman_KNN_Rescored_Conf95"):
+        fitted, _, _ = suite._fit(method, design, data, config)
+        critical[method] = fitted.confidence_set.critical_value(queries)
+        assert critical[method].shape == (queries.shape[0], len(LEVELS))
+        assert bool(torch.isfinite(critical[method]).all())
+        # Levels do not cross: the 68.27 % value is at most the 90 % one.
+        assert bool((critical[method][:, 0] <= critical[method][:, 1]).all())
+    difference = critical["tr_Neyman_KNN_Rescored_Conf95"] - critical["tr_Neyman_KNN_Rescored"]
+    assert float(difference.min()) >= 0.0
 
 
 def test_smoke_known_miscoverage_shows_up(

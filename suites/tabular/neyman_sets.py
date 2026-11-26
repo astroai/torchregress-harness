@@ -2,10 +2,11 @@
 
 Benchmarks ``torchregress.inference.NeymanConfidenceSet`` with a
 ``CriticalValueRegressor`` (likelihood-free frequentist inference, LF2I: the
-critical value of a test statistic is learned as a function of the parameter
-by quantile regression on simulated pairs) against exact Neyman constructions
-on problems where the exact answer is computable in-suite.  The statistic is
-the same in every row of a design, minus twice the log likelihood ratio
+critical value of a test statistic is estimated as a function of the parameter
+from simulated pairs, by a quantile MLP or by k nearest neighbours) against
+exact Neyman constructions on problems where the exact answer is computable
+in-suite.  The statistic is the same in every row of a design, minus twice
+the log likelihood ratio
 
     lambda(mu; x) = -2 log [ sup_nu L(x | mu, nu) / sup_{mu', nu} L(x | mu', nu) ],
 
@@ -29,12 +30,36 @@ Methods (one row per method per design)
 - ``tr_Neyman_LearnedCV``: ``CriticalValueRegressor`` (quantile MLP, both
   levels jointly) fitted on simulated pairs ``(theta_i, lambda(mu_i; x_i))``
   with ``theta`` uniform over the ranges above, wrapped in
-  ``NeymanConfidenceSet``; coverage through ``contains``, sets through
-  ``region`` on a parameter bank.  In the nuisance design the regressor is fitted on the full
-  parameter ``theta = (mu, sigma)`` and the set for ``mu`` uses the profile
+  ``NeymanConfidenceSet``; coverage through ``contains`` (and ``region`` on a
+  one-point bank for toys that share a true value), sets through ``region``
+  on a parameter bank.  In the nuisance design the regressor is fitted on the
+  full parameter ``theta = (mu, sigma)`` and the set for ``mu`` uses the profile
   construction: ``C`` is evaluated at ``(mu, sigma_hat_mu(x))``, the
   constrained maximum-likelihood scale at each candidate ``mu``, clipped to
   the calibration range of ``sigma`` (outside it the regressor extrapolates).
+- ``tr_Neyman_KNN``: the same calibration pairs and construction with
+  ``method="knn"`` at the library defaults: the finite-sample quantile of the
+  statistics ``lambda(mu_i; x_i)`` of the k nearest calibration parameters.
+  Like the MLP it pools statistics evaluated at the neighbours' own
+  parameters, so it shares the MLP's two weaknesses: it smooths the sharp
+  change of the critical value at the bound, and on counts it cannot follow
+  the saw-tooth exact critical value (a whole count drops out of the set).
+- ``tr_Neyman_KNN_Rescored``: k-NN with ``statistic_fn`` and the calibration
+  observations: the neighbours' observations are re-scored at the query,
+  ``lambda(mu; x_i)``, so the reference distribution differs from the exact
+  one only through ``p(x | mu_i)`` vs ``p(x | mu)``.  This is the library's
+  remedy for the under-coverage of the two rows above on discrete and bounded
+  problems; the exact-coverage columns measure it.  In the nuisance design
+  the query is ``(mu, sigma)`` and the profile statistic is re-scored at its
+  ``mu``; there the neighbours' means differ from the query by an amount
+  comparable to the standard error of five observations, so the re-scored
+  statistics are non-central and the rows show how much that over-covers a
+  statistic that was pivotal to begin with.
+- ``tr_Neyman_KNN_Rescored_Conf95``: the same with ``confidence=0.95``, the
+  binomial upper confidence bound for the quantile instead of the
+  finite-sample order statistic: its critical values are never below the
+  re-scored ones, removing the residual under-coverage from the noise of k
+  neighbours at the price of wider sets.
 - ``exact_FeldmanCousins`` (bounded designs): the unified, likelihood-ratio
   ordered construction.  Gaussian: acceptance regions ranked by
   ``R(x) = L(x | mu) / L(x | mu_best)`` on a fine grid of ``x`` with exact cell
@@ -60,6 +85,13 @@ Metrics (suffix ``68`` = 68.27 %, ``90`` = 90 %)
   nominal|`` over the grid.  The toy count and binomial standard error are in
   ``Notes``; a maximum over many grid points exceeds one standard error by
   chance alone.
+- ``ExactCoverageMin`` / ``ExactCoverageMean`` / ``ExactUnderFrac`` (bounded
+  designs, every row): coverage at every bank point without toys, by sums of
+  the Poisson probabilities over ``n``, and for the Gaussian by quadrature
+  over the ``x`` cells of the exact construction (membership at the cell
+  centre: each acceptance boundary is located to 0.2 * 0.002 in
+  probability).  Minimum and mean over the bank, and the fraction of the bank
+  more than 0.005 below nominal.  These do not depend on toy noise.
 - ``CoverageMaxAbsDevOverNuisance`` (nuisance design): max over the grid of
   ``sigma`` of ``|coverage(sigma) - nominal|``, the coverage pooled over
   ``mu`` at each ``sigma``; the curve itself is in ``Notes``.
@@ -81,9 +113,11 @@ Metrics (suffix ``68`` = 68.27 %, ``90`` = 90 %)
   estimate).  They are computed for every row, so the reference rows show
   whether the diagnostics flag the known mis-coverage of Wilks and stay quiet
   on the exact construction.
-- ``train_s``: fit time of the critical-value regressor (reference rows: time
-  to tabulate the exact critical values); ``eval_s``: set construction on the
-  observation bank.
+- ``train_s``: fit time of the critical-value regressor (k-NN rows only
+  store the calibration set; reference rows: time to tabulate the exact
+  critical values); ``eval_s``: set construction on the observation bank,
+  which for the k-NN rows includes the neighbour search (and re-scoring) at
+  every bank point.
 
 Caveats
 -------
@@ -92,8 +126,15 @@ Caveats
   the bank (``x`` cells of 0.002) and interpolated linearly between its points.
 - Poisson: coverage of any exact construction exceeds nominal because ``n`` is
   discrete, and the exact critical value is a discontinuous function of
-  ``mu`` that a smooth regressor cannot follow; one whole value of ``n`` moves
-  in or out of the acceptance region when the learned value crosses it.
+  ``mu`` that a smooth or pooled estimate cannot follow; one whole value of
+  ``n`` moves in or out of the acceptance region when the estimate crosses it.
+  Only the re-scored k-NN rows estimate the quantile of the statistic at the
+  query parameter itself.
+- k-NN cost: every distinct query parameter needs a neighbour search over the
+  calibration set (and k statistic evaluations when re-scored).  Toys of the
+  bounded designs share one query per true value; the held-out pairs and the
+  toys of the nuisance design (whose critical value depends on each toy's
+  profiled scale) are one query each, which dominates the full-mode run time.
 - Poisson: the published Feldman-Cousins tables are not the plain
   construction at a fixed ``b``.  The upper endpoint of the plain construction
   is not monotone in ``b``, and the paper lengthens intervals so that it is
@@ -122,6 +163,7 @@ References
 from __future__ import annotations
 
 import math
+from collections.abc import Iterator
 from dataclasses import dataclass
 from time import perf_counter
 from typing import Any
@@ -152,8 +194,24 @@ _N_COUNTS = 81
 # Float guard of the exact membership tests `lambda <= C`.
 _GUARD = 1e-9
 
+# Coverage more than this far below nominal counts as under-coverage in the
+# exact-coverage columns.
+UNDER_COVERAGE_MARGIN = 0.005
+# Outcomes per membership call in the exact-coverage quadrature.
+_OUTCOME_CHUNK = 4096
+
+# k-NN rows: re-score the neighbours' observations at the query parameter, and
+# the confidence of the binomial upper bound on the quantile (None: the
+# finite-sample order statistic).
+_KNN_ROWS: dict[str, tuple[bool, float | None]] = {
+    "tr_Neyman_KNN": (False, None),
+    "tr_Neyman_KNN_Rescored": (True, None),
+    "tr_Neyman_KNN_Rescored_Conf95": (True, 0.95),
+}
+_LIBRARY_METHODS = ["tr_Neyman_LearnedCV", *_KNN_ROWS]
+
 _METHODS = [
-    "tr_Neyman_LearnedCV",
+    *_LIBRARY_METHODS,
     "exact_FeldmanCousins",
     "exact_reference",
     "wilks_asymptotic",
@@ -204,7 +262,7 @@ SMOKE_BUDGET = Budget(
     bins_with_nuisance=(2, 2),
     points_per_bin_with_nuisance=2,
     bank_step=0.025,
-    x_step=0.01,
+    x_step=0.002,  # as in full mode: the exact-coverage quadrature shares these cells
     background_scan_step=0.05,
     max_epochs=60,
     patience=15,
@@ -274,6 +332,11 @@ def _ranked_critical_values(
     return out
 
 
+def _gaussian_cell_edges(mu: np.ndarray, x_step: float, pad: float = 8.0) -> np.ndarray:
+    """Edges of the ``x`` cells that carry the Gaussian constructions for means ``mu``."""
+    return np.arange(mu.min() - pad, mu.max() + pad + x_step, x_step)
+
+
 def bounded_gaussian_critical_values(
     mu: np.ndarray,
     levels: tuple[float, ...] = LEVELS,
@@ -288,7 +351,7 @@ def bounded_gaussian_critical_values(
     likelihood ratio at the cell centre.
     """
     mu = np.asarray(mu, dtype=np.float64).reshape(-1)
-    edges = np.arange(mu.min() - pad, mu.max() + pad + x_step, x_step)
+    edges = _gaussian_cell_edges(mu, x_step, pad)
     centres = torch.from_numpy(0.5 * (edges[:-1] + edges[1:])).unsqueeze(-1)
     out = np.empty((mu.size, len(levels)))
     for start in range(0, mu.size, 128):
@@ -432,7 +495,7 @@ class NeymanDesign:
     @classmethod
     def method_names(cls) -> list[str]:
         """The methods that have a row on this design."""
-        out = ["tr_Neyman_LearnedCV", cls.exact_method, "wilks_asymptotic"]
+        out = [*_LIBRARY_METHODS, cls.exact_method, "wilks_asymptotic"]
         return out + ["central_classical"] if cls.has_central else out
 
     # -- model ----------------------------------------------------------
@@ -448,7 +511,11 @@ class NeymanDesign:
         raise NotImplementedError
 
     def statistic_fn(self, theta_bank: Tensor, x: Tensor) -> Tensor:
-        """The statistic in the signature ``NeymanConfidenceSet.region`` expects."""
+        """The statistic in the signature of ``NeymanConfidenceSet.region``.
+
+        Also the ``statistic_fn`` of the re-scored k-NN regressor, which calls
+        it with one candidate per row, ``theta_bank [n, 1, P]``.
+        """
         return self.statistic(theta_bank[..., 0], x)
 
     def regressor_inputs(self, mu: Tensor, x: Tensor) -> Tensor:
@@ -457,6 +524,14 @@ class NeymanDesign:
 
     def observations(self) -> Tensor:
         raise NotImplementedError
+
+    def outcome_chunks(self) -> Iterator[tuple[Tensor, np.ndarray]]:
+        """Outcomes ``x [m, 1]`` and their probability ``[m, K]`` at each bank point.
+
+        Summing ``probability * membership`` over all chunks gives the coverage
+        at every bank point without toys.  Empty where no such sum is set up.
+        """
+        return iter(())
 
     # -- references -----------------------------------------------------
     def prepare_exact(self) -> None:
@@ -487,6 +562,16 @@ class BoundedGaussianMean(NeymanDesign):
         # x = 4 keeps the 90 % upper limit (5.64) inside the bank.
         x = -3.0 + 0.05 * np.arange(141)
         return torch.from_numpy(x[:: self.budget.observation_stride]).unsqueeze(-1)
+
+    def outcome_chunks(self) -> Iterator[tuple[Tensor, np.ndarray]]:
+        # The cells of the exact construction, membership at the cell centre:
+        # each boundary of an acceptance region is located to half a cell
+        # (probability <= 0.2 * x_step).
+        edges = _gaussian_cell_edges(self.bank, self.budget.x_step)
+        for start in range(0, edges.size - 1, _OUTCOME_CHUNK):
+            part = edges[start : start + _OUTCOME_CHUNK + 1]
+            probability = np.diff(stats.norm.cdf(part[:, None] - self.bank[None, :]), axis=0)
+            yield torch.from_numpy(0.5 * (part[:-1] + part[1:])).unsqueeze(-1), probability
 
     def prepare_exact(self) -> None:
         self._critical = bounded_gaussian_critical_values(
@@ -521,6 +606,11 @@ class PoissonBackground(NeymanDesign):
     def observations(self) -> Tensor:
         # n = 10 keeps the 90 % upper limit (13.50) inside the bank.
         return torch.arange(11, dtype=torch.float64).unsqueeze(-1)
+
+    def outcome_chunks(self) -> Iterator[tuple[Tensor, np.ndarray]]:
+        counts = np.arange(_N_COUNTS)
+        probability = stats.poisson.pmf(counts[:, None], self.bank[None, :] + self.background)
+        yield torch.from_numpy(counts.astype(np.float64)).unsqueeze(-1), probability
 
     def prepare_exact(self) -> None:
         lower, upper = feldman_cousins_poisson_intervals(
@@ -630,7 +720,12 @@ class _ReferenceMethod:
         return self.design.exact_member(mu, x, statistic)
 
     def covered(self, mu: np.ndarray, x: Tensor) -> np.ndarray:
+        """Coverage indicators ``[n, L]`` of the true ``mu [n]`` of each row."""
         return self.member(np.ascontiguousarray(mu[:, None]), x)[:, 0]
+
+    def covered_at(self, point: np.ndarray, x: Tensor) -> np.ndarray:
+        """The same for toys ``x`` that share one true parameter ``point [P]``."""
+        return self.covered(np.full(x.shape[0], point[0]), x)
 
     def sets(self, bank: np.ndarray, x: Tensor) -> np.ndarray:
         return self.member(np.ascontiguousarray(np.broadcast_to(bank, (x.shape[0], bank.size))), x)
@@ -649,6 +744,14 @@ class _LearnedMethod:
         theta = self.design.regressor_inputs(candidates, x)[:, 0]  # [n, P]
         return self.confidence_set.contains(statistic, theta).numpy()
 
+    def covered_at(self, point: np.ndarray, x: Tensor) -> np.ndarray:
+        if self.design.nuisance is not None:  # C depends on each toy's profiled nuisance
+            return self.covered(np.full(x.shape[0], point[0]), x)
+        # A shared one-point bank: the critical value is predicted once for all
+        # toys (a k-NN prediction per toy would repeat the same neighbour search).
+        bank = torch.from_numpy(point[:1].copy()).unsqueeze(-1)  # [1, 1]
+        return self.confidence_set.region(self.design.statistic_fn, bank, x)[:, 0].numpy()
+
     def sets(self, bank: np.ndarray, x: Tensor) -> np.ndarray:
         candidates = torch.from_numpy(bank)
         if self.design.nuisance is None:
@@ -664,6 +767,7 @@ class _Data:
     """Everything simulated once per design and shared by its rows."""
 
     calibration_theta: Tensor
+    calibration_x: Tensor
     calibration_statistic: Tensor
     diagnostic_theta: np.ndarray
     diagnostic_x: Tensor
@@ -695,6 +799,7 @@ def _prepare(design: NeymanDesign, seed: int) -> _Data:
     observations = design.observations()
     data = _Data(
         calibration_theta=torch.from_numpy(theta),
+        calibration_x=x,
         calibration_statistic=statistic,
         diagnostic_theta=diagnostic_theta,
         diagnostic_x=design.simulate(diagnostic_rng, diagnostic_theta),
@@ -773,15 +878,28 @@ def _diagnostics(
     return out
 
 
+def exact_coverage(design: NeymanDesign, method: Any) -> np.ndarray | None:
+    """Coverage ``[K, L]`` at every bank point from probability sums, without toys.
+
+    ``None`` on a design that defines no outcome sum (the nuisance design).
+    """
+    total: np.ndarray | None = None
+    for x, probability in design.outcome_chunks():
+        member = method.sets(design.bank, x)  # [m, K, L]
+        part = (probability[..., None] * member).sum(axis=0)
+        total = part if total is None else total + part
+    return total
+
+
 def _evaluate(design: NeymanDesign, data: _Data, method: Any) -> tuple[dict[str, Any], str]:
     """Metrics of one method on one design, and the nuisance-coverage note."""
-    n_toys = design.budget.n_toys
     coverage = np.stack(
         [
-            method.covered(np.full(n_toys, point[0]), toys).mean(axis=0)
+            method.covered_at(point, toys).mean(axis=0)
             for point, toys in zip(design.truth_theta, data.toys)
         ]
     )  # [G, L]
+    exact = exact_coverage(design, method)
     t0 = perf_counter()
     masks = method.sets(design.bank, data.observations)
     eval_s = perf_counter() - t0
@@ -794,6 +912,12 @@ def _evaluate(design: NeymanDesign, data: _Data, method: Any) -> tuple[dict[str,
         metrics[f"CoverageMean{tag}"] = float(coverage[:, j].mean())
         metrics[f"CoverageMin{tag}"] = float(coverage[:, j].min())
         metrics[f"CoverageMaxAbsDev{tag}"] = float(np.abs(coverage[:, j] - level).max())
+        if exact is not None:
+            metrics[f"ExactCoverageMin{tag}"] = float(exact[:, j].min())
+            metrics[f"ExactCoverageMean{tag}"] = float(exact[:, j].mean())
+            metrics[f"ExactUnderFrac{tag}"] = float(
+                (exact[:, j] < level - UNDER_COVERAGE_MARGIN).mean()
+            )
         if design.nuisance is not None:
             sigmas = np.unique(design.truth_theta[:, 1])
             pooled = np.array([coverage[design.truth_theta[:, 1] == s, j].mean() for s in sigmas])
@@ -827,9 +951,10 @@ class NeymanSetsSuite(HarnessRunner):
     @property
     def description(self) -> str:
         return (
-            "Neyman confidence sets with learned critical values (LF2I) vs exact "
-            "Feldman-Cousins / Student-t constructions, Wilks and central intervals "
-            "(coverage, endpoints, conditional-coverage diagnostics)"
+            "Neyman confidence sets with learned critical values (LF2I; quantile MLP, "
+            "k-NN, re-scored k-NN) vs exact Feldman-Cousins / Student-t constructions, "
+            "Wilks and central intervals (toy and exact coverage, endpoints, "
+            "conditional-coverage diagnostics)"
         )
 
     @property
@@ -861,6 +986,18 @@ class NeymanSetsSuite(HarnessRunner):
                 "NeymanConfidenceSet(CriticalValueRegressor(method='mlp')) on simulated "
                 "(theta, -2 log LR) pairs, theta uniform"
             ),
+            "tr_Neyman_KNN": (
+                "NeymanConfidenceSet.calibrate(method='knn'): finite-sample quantile of the "
+                "k nearest calibration statistics lambda(mu_i; x_i)"
+            ),
+            "tr_Neyman_KNN_Rescored": (
+                "NeymanConfidenceSet.calibrate(method='knn', statistic_fn=..., x=...): the "
+                "neighbours' observations re-scored at the query, lambda(mu; x_i)"
+            ),
+            "tr_Neyman_KNN_Rescored_Conf95": (
+                "re-scored k-NN with confidence=0.95: binomial upper confidence bound on "
+                "the quantile instead of the finite-sample order statistic"
+            ),
             "exact_FeldmanCousins": "likelihood-ratio ordered Neyman construction",
             "exact_reference": "Student-t interval (exact for the profile statistic)",
             "wilks_asymptotic": "chi2_1 quantile as critical value of the same statistic",
@@ -875,32 +1012,43 @@ class NeymanSetsSuite(HarnessRunner):
         self, method: str, design: NeymanDesign, data: _Data, config: HarnessConfig
     ) -> tuple[Any, float, str]:
         """The method's membership object, its ``train_s`` and a note."""
-        if method == "tr_Neyman_LearnedCV":
+        if method in _LIBRARY_METHODS:
             device = current_device()
             dtype = torch.float32 if device.type == "mps" else torch.float64
-            regressor = CriticalValueRegressor(
-                [1.0 - level for level in LEVELS],
-                method="mlp",
-                max_epochs=design.budget.max_epochs,
-                patience=design.budget.patience,
-                seed=int(config.seed),
-            )
-            parameters = data.calibration_theta[:, : design.n_parameters]
+            alphas = [1.0 - level for level in LEVELS]
+            parameters = data.calibration_theta[:, : design.n_parameters].to(device, dtype)
+            statistic = data.calibration_statistic.to(device, dtype)
+            note = f"; {design.budget.n_calibration} calibration pairs"
             t0 = perf_counter()
-            regressor.fit(
-                parameters.to(device, dtype), data.calibration_statistic.to(device, dtype)
-            )
+            if method == "tr_Neyman_LearnedCV":
+                regressor = CriticalValueRegressor(
+                    alphas,
+                    method="mlp",
+                    max_epochs=design.budget.max_epochs,
+                    patience=design.budget.patience,
+                    seed=int(config.seed),
+                ).fit(parameters, statistic)
+                confidence_set = NeymanConfidenceSet(regressor)
+                note += f", best epoch {regressor.best_epoch_}, transform {regressor.transform_}"
+            else:
+                rescored, confidence = _KNN_ROWS[method]
+                options: dict[str, Any] = {"method": "knn", "confidence": confidence}
+                if rescored:
+                    options["x"] = data.calibration_x.to(device, dtype)
+                    options["statistic_fn"] = design.statistic_fn
+                confidence_set = NeymanConfidenceSet.calibrate(
+                    parameters, statistic, alphas, **options
+                )
+                fitted = confidence_set.critical_value_model
+                assert isinstance(fitted, CriticalValueRegressor)
+                note += f", k = {fitted.n_neighbors_} neighbours (library default)"
             train_s = perf_counter() - t0
-            note = (
-                f"; {design.budget.n_calibration} calibration pairs, "
-                f"best epoch {regressor.best_epoch_}, transform {regressor.transform_}"
-            )
             if design.nuisance is not None:
                 note += (
                     "; regressor on (mu, sigma), C evaluated at the profiled sigma_hat_mu(x) "
                     f"clipped to {list(design.nuisance)}"
                 )
-            return _LearnedMethod(design, NeymanConfidenceSet(regressor)), train_s, note
+            return _LearnedMethod(design, confidence_set), train_s, note
         if method == design.exact_method:
             note = ""
             if isinstance(design, PoissonBackground):
@@ -965,6 +1113,13 @@ class NeymanSetsSuite(HarnessRunner):
             f"{design.bank[1] - design.bank[0]:g}; diagnostics on {budget.n_diagnostic} "
             "held-out pairs"
         )
+        if isinstance(design, PoissonBackground):
+            toys_note += f"; exact coverage by pmf sums at the {design.bank.size} bank points"
+        elif isinstance(design, BoundedGaussianMean):
+            toys_note += (
+                f"; exact coverage by quadrature (x cells of {budget.x_step:g}) at the "
+                f"{design.bank.size} bank points"
+            )
         rows: list[dict[str, Any]] = []
         for method, base in bases.items():
             try:

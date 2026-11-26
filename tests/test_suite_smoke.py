@@ -30,6 +30,7 @@ from suites.tabular.flow_eiv import FlowEIVSuite
 from suites.tabular.foundation_model import FoundationModelSuite
 from suites.tabular.freia_parity import FreiaParitySuite
 from suites.tabular.imbalanced_representation import ImbalancedRepresentationSuite
+from suites.tabular.joint_regression import JointRegressionSuite
 from suites.tabular.known_covariance import KnownCovarianceSuite
 from suites.tabular.likelihood_inference import LikelihoodInferenceSuite
 from suites.tabular.likelihood_ratio import LikelihoodRatioSuite
@@ -57,6 +58,7 @@ ALL_SUITES = [
     LikelihoodInferenceSuite,
     NeymanSetsSuite,
     KnownCovarianceSuite,
+    JointRegressionSuite,
     SklearnBaselinesSuite,
     EnsemblesSuite,
     ImbalancedRepresentationSuite,
