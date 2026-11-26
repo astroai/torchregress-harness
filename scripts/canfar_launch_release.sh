@@ -13,6 +13,7 @@
 #   ALL_GPU=1 scripts/canfar_launch_release.sh launch   # every group on a GPU session
 #   FLEX=1 scripts/canfar_launch_release.sh launch      # flexible CPU/RAM slices (queue-friendly)
 #   RUN_GROUPS="fm image" scripts/canfar_launch_release.sh launch   # only some groups
+#   JOINT_MAX_TEST=1000 ... launch   # joint_regression: score at most 1000 test rows per job
 #
 # Needs: `canfar` CLI already logged in (`canfar auth login`) and both forks pushed
 # (the script checks; sessions get the code from /arc, not from GitHub).  HF_TOKEN is optional (TabICL / sdm / TabPFN weights
@@ -124,6 +125,12 @@ set_env_args() {
   [ -n "${DENSITY_METHODS:-}" ] && ENV_ARGS+=(-e "TORCHREGRESS_DENSITY_METHODS=$DENSITY_METHODS")
   [ -n "${NOISE_METHODS:-}" ] && ENV_ARGS+=(-e "TORCHREGRESS_NOISE_METHODS=$NOISE_METHODS")
   [ -n "${NFM_ARCH:-}" ] && ENV_ARGS+=(-e "TORCHREGRESS_NFM_ARCH=$NFM_ARCH")
+  # joint_regression: cap the scored test rows (JOINT_MAX_TEST=1000) and/or restrict
+  # the rows of a run (JOINT_METHODS=fast, flow or a comma-separated list of methods).
+  [ -n "${JOINT_MAX_TEST:-}" ] && ENV_ARGS+=(-e "TORCHREGRESS_JOINT_MAX_TEST=$JOINT_MAX_TEST")
+  [ -n "${JOINT_METHODS:-}" ] && ENV_ARGS+=(-e "TORCHREGRESS_JOINT_METHODS=$JOINT_METHODS")
+  case "${JOINT_MAX_TEST:-}" in *[!0-9]*) die "JOINT_MAX_TEST: digits only" ;; esac
+  case "${JOINT_METHODS:-}" in *[!A-Za-z0-9_,]*) die "JOINT_METHODS: letters, digits, _ and , only" ;; esac
   [ -n "${NFM_LAYERS:-}" ] && ENV_ARGS+=(-e "TORCHREGRESS_NFM_LAYERS=$NFM_LAYERS")
   [ -n "${NFM_HIDDEN:-}" ] && ENV_ARGS+=(-e "TORCHREGRESS_NFM_HIDDEN=$NFM_HIDDEN")
   [ -n "${NFM_NLL_WEIGHT:-}" ] && ENV_ARGS+=(-e "TORCHREGRESS_NFM_NLL_WEIGHT=$NFM_NLL_WEIGHT")

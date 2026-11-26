@@ -445,7 +445,7 @@ def _fit_regressor(
             pred = model.predict(x.float().numpy())
             return pred.marginal(list(INTEREST)) if full else pred
 
-    n_params = sum(p.numel() for h in getattr(model, "_heads", {}).values() for p in h.parameters())
+    n_params = int(model.n_parameters_)
     what = f"x -> all P = {design.p} parameters, then .marginal((0, 1))" if full else "x -> theta_I"
     return _Fitted(
         make,
