@@ -10,7 +10,7 @@
 #   uses the session user's ~/.kaggle/kaggle.json on /arc/home, never copied).
 # STAGE_WHAT=folktables,tabred,nz (default folktables,tabred). Idempotent.
 set -uo pipefail
-ARC_PROJ="${ARC_PROJ:-/arc/projects/ots/torchregress-harness}"
+ARC_PROJ="${ARC_PROJ:-/arc/projects/astroai/torchregress/harness}"
 STAGED="$ARC_PROJ/datasets/staged"
 DEST="$STAGED/folktables"
 mkdir -p "$DEST" "$STAGED/tabred"

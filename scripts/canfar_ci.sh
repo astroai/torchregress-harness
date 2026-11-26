@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run a test/CI command for torchregress, torchregress-harness or torchregress-research
 # on a CANFAR headless session. The commits are shipped as `git archive` tarballs to
-# /arc/projects/ots/torchregress-ci/src (scripts/_ship_src.sh), so sessions need no
+# /arc/projects/astroai/torchregress/ci/src (scripts/_ship_src.sh), so sessions need no
 # GitHub access and no GitHub credentials are ever sent to CANFAR.
 #
 #   canfar_ci.sh launch <name> <repo> <ref> [lib_ref] -- <command...>
@@ -16,7 +16,7 @@
 # command   run from the repo root, e.g.  pixi run test   or  ./scripts/ci_local.sh
 #
 # Env: CPU (8), MEM (32), GPU (0), IMAGE (astroai/base:latest), DRY_RUN=1.
-# Logs: /arc/projects/ots/torchregress-ci/<name>/{run.log,exit_code}
+# Logs: /arc/projects/astroai/torchregress/ci/<name>/{run.log,exit_code}
 set -euo pipefail
 export PATH="$HOME/.local/bin:$PATH"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -34,7 +34,7 @@ fi
 # command line and Skaha embeds args in a double-quoted YAML list.
 read -r -d '' RUNNER <<'EOS' || true
 set -uo pipefail
-OUT="/arc/projects/ots/torchregress-ci/$CI_NAME"
+OUT="/arc/projects/astroai/torchregress/ci/$CI_NAME"
 mkdir -p "$OUT"
 exec > >(tee "$OUT/run.log") 2>&1
 echo "== $CI_NAME: $CI_REPO@$CI_REF lib@$CI_LIB_REF on $(hostname) $(date -u +%FT%TZ)"

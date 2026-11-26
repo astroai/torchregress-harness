@@ -332,13 +332,16 @@ scripts/canfar_launch_release.sh report             # after all groups finish
 
 | Group | Jobs (suite x dataset) | Default replicas | Resources |
 |---|---:|---:|---|
-| tabular | 253 | 12 | 8 cores, 32 GB |
+| tabular | 171 | 12 | 8 cores, 32 GB |
+| tabular_big | 6 | 3 | 8 cores, 128 GB, 1 GPU |
 | sbi | 5 | 5 | 8 cores, 32 GB |
-| fm (foundation models) | 4 | 2 | 8 cores, 64 GB, 1 GPU |
+| fm (foundation models) | 14 | 2 | 8 cores, 64 GB, 1 GPU |
 | image | 31 | 6 | 8 cores, 64 GB, 1 GPU |
 
+Counts as of 2026-11-24 (`tools/release_jobs.py`; `tests/test_release_jobs.py` pins them).
+
 Every job runs seeds 0, 1, 2 at 60 epochs in strict data mode. Results land in
-`/arc/projects/ots/torchregress-harness/runs/<RUN_TAG>/<group>/`, one JSON per
+`/arc/projects/astroai/torchregress/harness/runs/<RUN_TAG>/<group>/`, one JSON per
 suite, dataset and seed, plus per-replica logs and installed versions. A
 replica skips jobs whose JSON already exists, so relaunching a group resumes
 it. Skaha sometimes refuses a few replicas of a batch; `launch` resubmits those

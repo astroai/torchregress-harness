@@ -8,7 +8,7 @@
 # Env: RUN_TAG, HARNESS_REF, LIB_REF, SRC_DIR (as for skaha_release.sh).
 set -uo pipefail
 : "${RUN_TAG:?}" "${HARNESS_REF:?}" "${LIB_REF:?}"
-ARC_PROJ="${ARC_PROJ:-/arc/projects/ots/torchregress-harness}"
+ARC_PROJ="${ARC_PROJ:-/arc/projects/astroai/torchregress/harness}"
 RUN_DIR="${OUT_ROOT:-$ARC_PROJ/runs}/$RUN_TAG"
 mkdir -p "$RUN_DIR/report"
 exec > >(tee "$RUN_DIR/report/report.log") 2>&1
@@ -18,7 +18,7 @@ export PIXI_UV_CACHE_DIR="$UV_CACHE_DIR" RATTLER_CACHE_DIR="$PIXI_CACHE_DIR"
 
 WORK="/scratch/release-report-$RUN_TAG"
 mkdir -p "$WORK" && cd "$WORK" || exit 2
-SRC_DIR="${SRC_DIR:-/arc/projects/ots/torchregress-ci/src}"
+SRC_DIR="${SRC_DIR:-/arc/projects/astroai/torchregress/ci/src}"
 for spec in "torchregress $LIB_REF" "torchregress-harness $HARNESS_REF"; do
   set -- $spec
   rm -rf "$1" && tar -xzf "$SRC_DIR/$1-$2.tar.gz" -C "$WORK" || exit 2

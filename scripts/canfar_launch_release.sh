@@ -26,7 +26,7 @@
 #   tabular_big BIG_REPLICAS=3 8 cores 128 GB, 1 GPU (tabular-suite jobs on >= 1M-row datasets)
 #   fm       FM_REPLICAS=2    8 cores 64 GB, 1 GPU   (foundation models)
 #   image    IMG_REPLICAS=6   8 cores 64 GB, 1 GPU   (image suites)
-# Results: /arc/projects/ots/torchregress-harness/runs/$RUN_TAG/<group>/
+# Results: /arc/projects/astroai/torchregress/harness/runs/$RUN_TAG/<group>/
 set -euo pipefail
 # macOS ships bash 3.2: empty arrays are expanded as ${a[@]+"${a[@]}"} so set -u
 # does not abort on them.
@@ -284,7 +284,7 @@ case "${1:-}" in
     load_state
     canfar ps --all | grep -E "NAME|trr-.*-$(name_tag)" || true
     grep '^FAILED_' "$STATE" | sed 's/^FAILED_/never created: /' || true
-    echo "logs: /arc/projects/ots/torchregress-harness/runs/$RUN_TAG/<group>/logs/"
+    echo "logs: /arc/projects/astroai/torchregress/harness/runs/$RUN_TAG/<group>/logs/"
     ;;
   logs)
     # Logs + events of the first session of each group (or of every session with ALL=1)
@@ -345,7 +345,7 @@ case "${1:-}" in
       || { echo "$out" | redact; die "report: canfar create failed"; }
     echo "$out" | redact
     record_sessions report "$out"
-    echo "report -> /arc/projects/ots/torchregress-harness/runs/$RUN_TAG/report/"
+    echo "report -> /arc/projects/astroai/torchregress/harness/runs/$RUN_TAG/report/"
     ;;
   pull)
     # Copy the run's JSON artifacts (and report/) off /arc into
@@ -355,7 +355,7 @@ case "${1:-}" in
     load_state
     groups="${PULL_GROUPS:-tabular tabular_big sbi fm image report}"
     code='import base64, glob, io, os, tarfile, time
-r = "/arc/projects/ots/torchregress-harness/runs/" + os.environ["RUN_TAG"]
+r = "/arc/projects/astroai/torchregress/harness/runs/" + os.environ["RUN_TAG"]
 fs = []
 for g in os.environ["PULL_GROUPS"].split(","):
     fs += sorted(glob.glob(r + "/" + g + "/*.json") + glob.glob(r + "/" + g + "/*.md") + glob.glob(r + "/" + g + "/*.txt"))
@@ -407,7 +407,7 @@ PY
       --cpu 4 --memory 16 ${ENV_ARGS[@]+"${ENV_ARGS[@]}"} -- python3 -c "$(bootstrap scripts/skaha_stage_data.sh)" 2>&1) \
       || { echo "$out" | redact; die "stage: canfar create failed"; }
     echo "$out" | redact
-    echo "stage -> /arc/projects/ots/torchregress-harness/datasets/staged/stage.log"
+    echo "stage -> /arc/projects/astroai/torchregress/harness/datasets/staged/stage.log"
     ;;
   *)
     sed -n '2,24p' "$0"; exit 1 ;;

@@ -2790,7 +2790,7 @@ def _image_cache_dir() -> Path:
 
     Policy: datasets live on /scratch (never home). Override with
     TORCHREGRESS_HARNESS_CACHE. Datasets >100GB go to
-    /arc/projects/ots/torchregress (set the env var accordingly).
+    /arc/projects/astroai/torchregress (set the env var accordingly).
     """
     cache = Path(
         os.environ.get(
@@ -5121,7 +5121,7 @@ def _staged_roots(explicit: str, dirname: str) -> tuple[list[Path], bool]:
     arc_base = Path(
         os.environ.get(
             "TORCHREGRESS_HARNESS_STAGED_ROOT",
-            "/arc/projects/ots/torchregress-harness/datasets/staged",
+            "/arc/projects/astroai/torchregress/harness/datasets/staged",
         )
     )
     roots.append(arc_base / dirname)
@@ -5980,6 +5980,9 @@ def _registry_loader(
         merged = {**defaults, **{k: v for k, v in kwargs.items() if v is not None}}
         return fn(**merged)
 
+    # ``inspect.signature`` follows ``__wrapped__``: callers can ask whether the
+    # underlying loader takes ``seed`` (``tools/run_all.py --split-seed``).
+    _loader.__wrapped__ = fn  # type: ignore[attr-defined]
     return _loader
 
 

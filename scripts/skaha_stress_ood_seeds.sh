@@ -30,7 +30,7 @@ export OMP_NUM_THREADS="${OMP_NUM_THREADS:-4}"
 
 log() { echo "[$(date +%H:%M:%S)] $*"; }
 
-ARC_ROOT="/arc/projects/ots/torchregress-harness"
+ARC_ROOT="/arc/projects/astroai/torchregress/harness"
 SRC="$ARC_ROOT/src"
 HARNESS_DIR="$SRC/torchregress-harness"
 TR_DIR="$SRC/torchregress"
@@ -148,7 +148,7 @@ log "offline stubs installed"
 "$PYBIN" - <<'PY'
 import pathlib, sysconfig
 sp = pathlib.Path(sysconfig.get_paths()["purelib"])
-root = pathlib.Path("/arc/projects/ots/torchregress-harness/src")
+root = pathlib.Path("/arc/projects/astroai/torchregress/harness/src")
 lines = [str(root / "torchregress" / "src"), str(root / "torchregress-harness" / "src")]
 (sp / "harness_local.pth").write_text("\n".join(lines) + "\n")
 print("pth ok", flush=True)

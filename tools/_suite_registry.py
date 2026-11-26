@@ -38,12 +38,15 @@ from suites.tabular.fm_uq_scenarios import FMUQScenariosSuite
 from suites.tabular.foundation_model import FoundationModelSuite
 from suites.tabular.freia_parity import FreiaParitySuite
 from suites.tabular.imbalanced_representation import ImbalancedRepresentationSuite
+from suites.tabular.known_covariance import KnownCovarianceSuite
 from suites.tabular.label_shift import LabelShiftSuite
+from suites.tabular.likelihood_inference import LikelihoodInferenceSuite
 from suites.tabular.likelihood_ratio import LikelihoodRatioSuite
 from suites.tabular.likelihoods import LikelihoodsSuite
 from suites.tabular.missing_data import MissingDataSuite
 from suites.tabular.multi_source import MultiSourceSuite
 from suites.tabular.multivariate_intervals import MultivariateIntervalsSuite
+from suites.tabular.neyman_sets import NeymanSetsSuite
 from suites.tabular.noise_aware_density import NoiseAwareDensitySuite
 from suites.tabular.ordinal import OrdinalSuite
 from suites.tabular.orthogonal_inference import OrthogonalInferenceSuite
@@ -89,6 +92,9 @@ ALL_SUITES: dict[str, type[HarnessRunner]] = {
     "ppi": PPISuite,
     "sbi_parity": SBIParitySuite,
     "likelihood_ratio": LikelihoodRatioSuite,
+    "likelihood_inference": LikelihoodInferenceSuite,
+    "known_covariance": KnownCovarianceSuite,
+    "neyman_sets": NeymanSetsSuite,
     "streaming_tta": StreamingTTASuite,
     "causal": CausalSuite,
     "orthogonal_inference": OrthogonalInferenceSuite,

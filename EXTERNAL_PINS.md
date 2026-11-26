@@ -7,11 +7,13 @@ how to install / re-pin them.
 
 > **Why git, not PyPI?** At the time of writing, PyPI lags upstream:
 >
-> - **mapie** — PyPI (1.5.0, 2026-08-05) lags `master`
->   (Cross-CQR, Automatically Adaptive Conformal Risk Control, LLM-as-Judge
->   risk control, docs migrated to Read the Docs).  The harness calls the real
+> - **mapie** — PyPI 1.6.0 (2026-10-19, tag `f1cc3d0746`) includes the Cross-CQR CV+
+>   fix (#1004) that the previous pin (`929740af07`, `1.5.1.dev13`) lacked, and
+>   `master` has moved on since.  The harness pins `master` HEAD and calls the
 >   `mapie.regression` v1 API (`SplitConformalRegressor` /
 >   `ConformalizedQuantileRegressor`, `fit → conformalize → predict_interval`).
+>   `mapie.experimental` (since 1.5.0) has a multivariate standardized-residual
+>   score; no suite uses it yet.
 > - **torch-uncertainty** — v0.13.0 (2026-07-22) reworked the regression
 >   routine's loss/metric contract (breaking change): the routine now calls
 >   `loss(distribution, targets)` and probabilistic models must return a dict
@@ -22,10 +24,10 @@ how to install / re-pin them.
 
 | Library | Source | Commit | Date | Reason for the pin |
 |---------|--------|--------|------|--------------------|
-| **MAPIE** | `https://github.com/scikit-learn-contrib/MAPIE` (branch `master`) | `929740af07` | 2026-10-13 | Newest `master` (`1.5.1.dev13`), ahead of PyPI 1.5.0 and tag v1.5.0rc1; smoke-tested with `conformal` and `uq_layer`. Previous: `3b84b8212d` |
+| **MAPIE** | `https://github.com/scikit-learn-contrib/MAPIE` (branch `master`) | `e4c4f5f7da` | 2026-11-19 | `master` HEAD on 2026-11-24, after tag v1.6.0 (`f1cc3d0746`, PyPI 1.6.0). Smoke-tested on CANFAR 2026-11-25 with `conformal` and `uq_layer` on `diabetes` (72 rows, none failed). Previous: `929740af07` (`1.5.1.dev13`), `3b84b8212d` |
 | **torch-uncertainty** | `https://github.com/torch-uncertainty/torch-uncertainty` (branch `main`) | `3f82fe5d15` | 2026-08-07 (still `main` HEAD on 2026-10-13) | `main` HEAD after tag v0.13.0 (`94e511a737`, the previous pin); same v0.13 regression-routine API |
 | **Lightning-UQ-Box** | `https://github.com/lightning-uq-box/lightning-uq-box` (branch `main`) | `d1b7f6a499` | 2026-10-13 | `main` (`0.5.0.dev0`), ahead of tag v0.4.0 (previous pin); `stress_matrix` smoke-tested |
-| **TabPFN** | git `PriorLabs/TabPFN` `main` (fallback: newest PyPI) | latest at launch | 2026-10-10 | Foundation-model rows when a Prior Labs API key is present (`TABPFN_TOKEN`; the launcher reads `~/.canfar/tabpfn_token`). The account must have accepted the TabPFN-3.5 licence (non-commercial, non-production) at https://ux.priorlabs.ai; the Hub repo `Prior-Labs/tabpfn_3_5` is not gated, so no `HF_TOKEN`. Sessions set `TABPFN_NO_BROWSER=1` and cache weights on /arc (`TABPFN_MODEL_CACHE_DIR`). Last PyPI checked: 9.1.0 |
+| **TabPFN** | git `PriorLabs/TabPFN` `main` (fallback: newest PyPI) | latest at launch | 2026-10-10 | Foundation-model rows when a Prior Labs API key is present (`TABPFN_TOKEN`; the launcher reads `~/.canfar/tabpfn_token`). The account must have accepted the TabPFN-3.5 licence (non-commercial, non-production) at https://ux.priorlabs.ai; the Hub repo `Prior-Labs/tabpfn_3_5` is not gated, so no `HF_TOKEN`. Sessions set `TABPFN_NO_BROWSER=1` and cache weights on /arc (`TABPFN_MODEL_CACHE_DIR`). Last PyPI checked: 10.2.0 (2026-11-17). 10.0.0 (2026-11-13) changed how regression ensembles normalise targets, so foundation-model rows produced before and after that release are not comparable: regenerate them in one run and read the version from `LibraryVersion` |
 | **TabICL** | git `soda-inria/tabicl` `main` (fallback: newest PyPI) | latest at launch | 2026-10-10 | `TabICL` rows (v2 regressor checkpoint `tabicl-regressor-v2-*`, from the Hub `jingang/TabICL`). Last PyPI checked: 2.2.0 |
 | **structured-data-models (sdm)** | `https://github.com/NVIDIA/structured-data-models` (branch `main`, Apache-2.0) | latest `main` at launch (was `98f61289c7`) | 2026-10-10 | One interface to the 2026 tabular foundation models: NVIDIA **KumoTabular** (large; weights OpenMDW-1.1) and Google **TabFM** v1.0.0 (weights `tabfm-non-commercial-v1.0`: benchmarking only, the suite passes `accept_license=True`). KumoTabular returns 999 regression quantiles; **TabFM's regression head is a single point output** (`out_channels=1`), so it is scored as a point model and the FM UQ suites give it split-conformal residual distributions. sdm's TabICLv2 is not benchmarked: `tabicl>=2.2` loads the same v2 checkpoint (row `TabICL`). TabFM does not fit in 7 GB RAM: GPU sessions only |
 | **scikit-learn** | PyPI | `1.9.1` | 2026-09-10 | Baselines and MAPIE/crepes backends. Previous: 1.9.0 |
@@ -38,6 +40,7 @@ how to install / re-pin them.
 | **folktables** | PyPI `folktables` (Ding et al., NeurIPS 2021) | `0.0.12` | — | ACS PUMS loader (`folktables_income`, `folktables_decile` modern benchmarks) |
 | **openpyxl** | PyPI `openpyxl` | PyPI latest | — | xlsx reader for UCI Energy Efficiency (`energy_efficiency`) |
 | **h5py** | PyPI `h5py` | PyPI latest | — | HDF5 reader for staged image/point datasets |
+| **iminuit** | conda-forge `iminuit` (MINUIT2; MIT + LGPL-2.1) | `2.33.0` | 2026-09-17 | MIGRAD / HESSE / MINOS reference for `torchregress.inference` (`likelihood_inference` suite): estimates, symmetric errors and profile-likelihood intervals. In the default pixi environment |
 | **pzflow** | `https://github.com/jfcrenshaw/pzflow` (branch `main`) | `bf9c70d6d1` | 2026-10-13 | JAX conditional flows used as an external flow comparator in `density_parity`/`sbi_parity`; 4.0.0, smoke-tested |
 | **sbibm** | PyPI `sbibm` (Lueckmann et al., NeurIPS 2021, `--no-deps` + pyro-ppl/future) | `1.1.0` | — | SBI tasks, reference posteriors/C2ST, and held-out simulator draws for SBC (`two_moons`, `slcp`, Gaussian Linear/Mixture, Bernoulli GLM). Draws are frozen to `$TORCHREGRESS_HARNESS_CACHE/sbibm/` on first use (`tools/freeze_sbibm.py`); later runs never import sbibm |
 | **sbi** | `https://github.com/sbi-dev/sbi` (branch `main`) | `29af137501` | 2026-10-06 (still `main` HEAD on 2026-10-13) | Latest git, ahead of PyPI 0.27.0: amortized NPE (NSF/MAF/MDN), FMPE, NPSE comparators and SBC/TARP diagnostics (`sbi_parity`). `main` rejects estimator options a model does not use, so the suite passes per-model options |
@@ -55,7 +58,7 @@ how to install / re-pin them.
 
 ```bash
 # MAPIE from git (records the commit for provenance via direct_url.json)
-pip install "git+https://github.com/scikit-learn-contrib/MAPIE.git@929740af07f53a9b1856c8d5b37356f75b5096db"
+pip install "git+https://github.com/scikit-learn-contrib/MAPIE.git@e4c4f5f7daeaa7c8b09323852ad1997e506891a2"
 
 # torch-uncertainty from git (main HEAD after v0.13.0)
 pip install "git+https://github.com/torch-uncertainty/torch-uncertainty.git@3f82fe5d15"
@@ -78,7 +81,7 @@ pip install "git+https://github.com/NVIDIA/structured-data-models.git@main"
 In the pixi env (linux CI box):
 
 ```bash
-pixi run pip install "git+https://github.com/scikit-learn-contrib/MAPIE.git@929740af07f53a9b1856c8d5b37356f75b5096db"
+pixi run pip install "git+https://github.com/scikit-learn-contrib/MAPIE.git@e4c4f5f7daeaa7c8b09323852ad1997e506891a2"
 pixi run pip install "git+https://github.com/torch-uncertainty/torch-uncertainty.git@3f82fe5d15" lightning
 ```
 

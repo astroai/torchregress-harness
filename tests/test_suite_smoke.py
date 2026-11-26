@@ -30,8 +30,11 @@ from suites.tabular.flow_eiv import FlowEIVSuite
 from suites.tabular.foundation_model import FoundationModelSuite
 from suites.tabular.freia_parity import FreiaParitySuite
 from suites.tabular.imbalanced_representation import ImbalancedRepresentationSuite
+from suites.tabular.known_covariance import KnownCovarianceSuite
+from suites.tabular.likelihood_inference import LikelihoodInferenceSuite
 from suites.tabular.likelihood_ratio import LikelihoodRatioSuite
 from suites.tabular.multivariate_intervals import MultivariateIntervalsSuite
+from suites.tabular.neyman_sets import NeymanSetsSuite
 from suites.tabular.ordinal import OrdinalSuite
 from suites.tabular.r2c_conformal import R2CConformalSuite
 from suites.tabular.robust_regression import RobustRegressionSuite
@@ -51,6 +54,9 @@ ALL_SUITES = [
     RobustRegressionSuite,
     CalibrationSuite,
     LikelihoodRatioSuite,
+    LikelihoodInferenceSuite,
+    NeymanSetsSuite,
+    KnownCovarianceSuite,
     SklearnBaselinesSuite,
     EnsemblesSuite,
     ImbalancedRepresentationSuite,

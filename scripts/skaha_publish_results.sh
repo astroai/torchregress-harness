@@ -15,7 +15,7 @@ set -euo pipefail
 RUN_ID="${1:?usage: skaha_publish_results.sh RUN_ID [ARC_ROOT]}"
 ARC_ROOT="${2:-}"
 if [ -z "$ARC_ROOT" ]; then
-  for cand in /arc/projects/ots/torchregress-harness /arc/home/sfabbro/torchregress-harness; do
+  for cand in /arc/projects/astroai/torchregress/harness /arc/home/sfabbro/torchregress-harness; do
     if [ -d "$cand" ]; then ARC_ROOT="$cand"; break; fi
   done
   ARC_ROOT="${ARC_ROOT:-$HOME}"

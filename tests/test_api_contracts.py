@@ -256,6 +256,13 @@ def test_distribution_losses_behavioral(device_name: str) -> None:
                 dim=-1,
             )
             kwargs = {"precision": torch.ones(batch_size, n, device=device), "basis": basis}
+        elif cls_name == "KnownCovarianceGaussianNLL":
+            # y_pred and target share [B, D]; the known covariance is a separate input.
+            n = 3
+            loss = loss_cls(n_features=n, scatter="constant")
+            y_pred = torch.randn(batch_size, n, device=device)
+            target = y_pred.detach() + 0.1 * torch.randn(batch_size, n, device=device)
+            kwargs = {"known_variance": torch.full((batch_size, n), 0.01, device=device)}
         elif cls_name == "EvidentialRegressionLoss":
             loss = loss_cls()
             # gamma, nu, alpha, beta. nu, alpha, beta must be positive.

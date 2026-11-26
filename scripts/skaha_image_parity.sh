@@ -19,12 +19,12 @@
 # where $ARG is the exec(chr()+...) payload for:
 #   import subprocess
 #   subprocess.run(["git","clone","-q",
-#     "/arc/projects/ots/torchregress-harness/src/torchregress-harness",
+#     "/arc/projects/astroai/torchregress/harness/src/torchregress-harness",
 #     "/scratch/bootstrap-harness"],check=True)
 #   subprocess.run(["bash",
 #     "/scratch/bootstrap-harness/scripts/skaha_image_parity.sh"],check=True)
 # Sync the mirror first:
-#   git -C /arc/projects/ots/torchregress-harness/src/torchregress-harness \
+#   git -C /arc/projects/astroai/torchregress/harness/src/torchregress-harness \
 #     fetch https://github.com/sfabbro/torchregress-harness.git main --depth 20 \
 #     && git -C ... reset --hard FETCH_HEAD   (same for ../torchregress)
 #
@@ -35,7 +35,7 @@
 # Env:
 #   REPO_REF   git ref to benchmark (required — the pushed PR head)
 #   RUN_ID     unique run suffix (default: YYYYMMDD_HHMMSS)
-#   OUT_ROOT   results root (default: /arc/projects/ots/torchregress-harness/runs)
+#   OUT_ROOT   results root (default: /arc/projects/astroai/torchregress/harness/runs)
 #   GH_TOKEN   GitHub token for private clones
 #   REPLICA_ID / REPLICA_COUNT  set by headless replicas — shard suite/dataset
 #   MAPIE_PIN / TU_PIN / LUQBOX_REF  pins (defaults match EXTERNAL_PINS.md)
@@ -47,7 +47,7 @@ SMOKE="${SMOKE:-0}"
 [[ "${3:-}" == "--smoke" ]] && SMOKE=1
 [[ "${1:-}" == "--smoke" ]] && SMOKE=1
 
-MAPIE_PIN="${MAPIE_PIN:-3b84b8212d}"
+MAPIE_PIN="${MAPIE_PIN:-e4c4f5f7daeaa7c8b09323852ad1997e506891a2}"
 TU_PIN="${TU_PIN:-3f82fe5d15}"
 LUQBOX_REF="${LUQBOX_REF:-v0.4.0}"
 
@@ -66,7 +66,7 @@ export PIXI_NO_PROGRESS=true
 
 log() { echo "[$(date +%H:%M:%S)] $*"; }
 
-OUT_ROOT="${OUT_ROOT:-/arc/projects/ots/torchregress-harness/runs}"
+OUT_ROOT="${OUT_ROOT:-/arc/projects/astroai/torchregress/harness/runs}"
 OUT_DIR="$OUT_ROOT/img_$RUN_ID"
 mkdir -p "$OUT_DIR"
 # Persist everything to /arc (survives session cleanup + broken renderers).
@@ -76,7 +76,7 @@ WORK=/scratch/image-parity
 mkdir -p "$WORK"
 cd "$WORK"
 
-ARC_SRC="/arc/projects/ots/torchregress-harness/src"
+ARC_SRC="/arc/projects/astroai/torchregress/harness/src"
 
 for repo in torchregress torchregress-harness; do
   if [ -d "$ARC_SRC/$repo/.git" ]; then

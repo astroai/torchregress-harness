@@ -35,6 +35,8 @@ einops = "*"
 seaborn = "*"
 timm = "*"
 rich = "*"
+# MINUIT reference for the likelihood_inference parity suite (MIGRAD/HESSE/MINOS).
+iminuit = ">=2.33"
 
 [feature.dev.dependencies]
 ruff = ">=0.6"
@@ -44,7 +46,8 @@ ty = ">=0.0.5"
 pytest = ">=8.0"
 pytest-cov = ">=5.0"
 pyyaml = "*"
-scoringrules = ">=0.11.0,<0.12"
+# 0.12 runs natively on torch tensors (device and gradients kept).
+scoringrules = ">=0.12.0"
 properscoring = ">=0.1,<0.2"
 hypothesis = ">=6.168.5,<7"
 # HDF5 readers (GalaxiesML cutouts, NYU depth). Kept in this env so the lock stays valid.

@@ -46,7 +46,7 @@ dependencies = [
 # The floors below only guard against known-API breaks (v1 mapie API,
 # torch-uncertainty >= 0.13 regression-routine rework).
 conformal = [
-    "mapie>=1.5.0",
+    "mapie>=1.6.0",
     "crepes",
     "torchcp",
     # Coherent conformal quantile/interval meta-estimator (conformal_tights
@@ -65,14 +65,14 @@ tweedie = [
     "statsmodels",
 ]
 foundation = [
-    "tabpfn>=9.1",
+    "tabpfn>=10.2",
     "tabicl>=2.2",
     # KumoTabular, TabFM (git only; release runs install the latest main, see EXTERNAL_PINS.md)
     "structured-data-models @ git+https://github.com/NVIDIA/structured-data-models.git@main",
 ]
 boosting = [
     "lightgbm",
-    "xgboost",
+    "xgboost>=3.4",
 ]
 image = [
     "torchvision",
@@ -96,15 +96,15 @@ causal = [
     "doubleml>=0.11.4",
 ]
 distributional = [
-    "ngboost>=0.5.11",
-    "laplace-torch>=0.2.3",
+    "ngboost>=0.6.1",
+    "laplace-torch>=0.5.1",
 ]
 # Official Engression distributional-regression package (PyPI, torch-based).
 engression = [
     "engression>=1.1.0",
 ]
 scoring = [
-    "scoringrules>=0.11.0",
+    "scoringrules>=0.12.0",
     "properscoring",
 ]
 # Conditional invertible networks (cINN) via the FrEIA framework; used by
@@ -115,6 +115,8 @@ invertible = [
 # FAIR-Universe HiggsML sample (parquet) for the CNF reproduction suite.
 hep = [
     "pyarrow",
+    # MINUIT reference for the likelihood_inference parity suite.
+    "iminuit>=2.33",
 ]
 test = [
     "pytest",

@@ -13,31 +13,33 @@
 #   GROUP          tabular | sbi | fm | image (required)
 #   HARNESS_REF    torchregress-harness commit to run (required)
 #   LIB_REF        torchregress commit to run (required)
-#   SRC_DIR        where the launcher shipped the code tarballs (default /arc/projects/ots/torchregress-ci/src)
+#   SRC_DIR        where the launcher shipped the code tarballs (default /arc/projects/astroai/torchregress/ci/src)
 #   HF_TOKEN       optional Hugging Face token (not needed for TabICL / sdm / TabPFN weights)
 #   TABPFN_TOKEN   optional Prior Labs API key (account that accepted the TabPFN licence);
 #                  when set, TabPFN is installed and benchmarked
 #   SEEDS          comma-separated, default "0,1,2"
 #   EPOCHS         default 60
+#   VARY_SPLIT     1 = the train/test split follows the seed (repeated random splits);
+#                  default 0 keeps each loader's fixed split, as in the 0.3.0 runs
 #   REPLICA_ID / REPLICA_COUNT   set by Skaha for --replicas sessions
 #   SHARD_ID / SHARD_COUNT       override them (one session redoing one shard)
 #   RERUN_SUITES   comma-separated suites whose existing artifacts are overwritten
 #   JOB_TIMEOUT    wall-clock limit per (suite, dataset, seed) job, default 6h
 #   JOB_FILTER     extended regex on "suite dataset": run only matching jobs
 #                  (JOB_FILTER_HEX: the same, hex-encoded, as the launcher sends it)
-#   OUT_ROOT       default /arc/projects/ots/torchregress-harness/runs
+#   OUT_ROOT       default /arc/projects/astroai/torchregress/harness/runs
 set -uo pipefail
 
 : "${RUN_TAG:?RUN_TAG is required}" "${GROUP:?GROUP is required}"
 : "${HARNESS_REF:?HARNESS_REF is required}" "${LIB_REF:?LIB_REF is required}"
 SEEDS="${SEEDS:-0,1,2}"
 EPOCHS="${EPOCHS:-60}"
-ARC_PROJ="${ARC_PROJ:-/arc/projects/ots/torchregress-harness}"
+ARC_PROJ="${ARC_PROJ:-/arc/projects/astroai/torchregress/harness}"
 OUT_ROOT="${OUT_ROOT:-$ARC_PROJ/runs}"
 OUT_DIR="$OUT_ROOT/$RUN_TAG/$GROUP"
 
 # Pins (keep in sync with EXTERNAL_PINS.md).
-MAPIE_PIN="${MAPIE_PIN:-929740af07f53a9b1856c8d5b37356f75b5096db}"
+MAPIE_PIN="${MAPIE_PIN:-e4c4f5f7daeaa7c8b09323852ad1997e506891a2}"
 TU_PIN="${TU_PIN:-3f82fe5d15a7bf877a821731baadef1e4731c31d}"
 LUQBOX_REF="${LUQBOX_REF:-d1b7f6a49995c70eeef9fc878f2967f83273c49d}"  # main (was v0.4.0)
 SBI_PIN="${SBI_PIN:-29af13750100b61ad528c3f8a49daa0ef8c96881}"
@@ -93,7 +95,7 @@ log "run=$RUN_TAG harness=$HARNESS_REF lib=$LIB_REF seeds=[$SEEDS] epochs=$EPOCH
 WORK="/scratch/release-$RUN_TAG-$GROUP-$RID"
 mkdir -p "$WORK" && cd "$WORK" || exit 2
 # Committed trees shipped by the launcher (scripts/_ship_src.sh); no GitHub access.
-SRC_DIR="${SRC_DIR:-/arc/projects/ots/torchregress-ci/src}"
+SRC_DIR="${SRC_DIR:-/arc/projects/astroai/torchregress/ci/src}"
 for spec in "torchregress $LIB_REF" "torchregress-harness $HARNESS_REF"; do
   set -- $spec
   rm -rf "$1"
@@ -250,6 +252,7 @@ done
 log "${#JOBS[@]} of ${#ALL_JOBS[@]} jobs on this replica"
 
 n_ok=0; n_fail=0
+SPLIT_ARG=""; [ "${VARY_SPLIT:-0}" = 1 ] && SPLIT_ARG="--vary-split"
 for seed in ${SEEDS//,/ }; do
   for job in "${JOBS[@]}"; do
     suite="${job%% *}"; dataset="${job##* }"
@@ -270,7 +273,7 @@ for seed in ${SEEDS//,/ }; do
     while [ "$attempt" -le "${JOB_RETRIES:-1}" ]; do
       attempt=$((attempt + 1))
       if timeout --kill-after=5m "${JOB_TIMEOUT:-6h}" pixi run -e "$PENV" python tools/run_all.py --suites "$suite" --datasets "$dataset" \
-          --seed "$seed" --epochs "$EPOCHS" --output "$out" 2>&1 | tail -n 4; then
+          --seed "$seed" --epochs "$EPOCHS" $SPLIT_ARG --output "$out" 2>&1 | tail -n 4; then
         successes=1
         break
       fi
@@ -290,7 +293,7 @@ for seed in ${SEEDS//,/ }; do
         while [ "$cpu_attempt" -le "${JOB_RETRIES:-1}" ]; do
           cpu_attempt=$((cpu_attempt + 1))
           if timeout --kill-after=5m "${JOB_TIMEOUT:-6h}" pixi run -e "$PENV" python tools/run_all.py --suites "$suite" --datasets "$dataset" \
-              --seed "$seed" --epochs "$EPOCHS" --device cpu --output "$out.cpu.json" 2>&1 | tail -n 2; then
+              --seed "$seed" --epochs "$EPOCHS" $SPLIT_ARG --device cpu --output "$out.cpu.json" 2>&1 | tail -n 2; then
             cpu_ok=1
             break
           fi

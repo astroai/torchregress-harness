@@ -9,7 +9,7 @@ Cross-references:
 * [`PARITY_REPORT.md`](PARITY_REPORT.md)
 * [`PROPOSALS.md`](PROPOSALS.md)
 
-Default development uses **pixi** (`pixi install`, `linux-64` only). The default pixi env already ships `torchvision`, `lightning`, `timm`, `zuko`, `scoringrules` and `properscoring`. Other benchmark libraries are package extras installed with pip into that env (or a venv) when needed.
+Default development uses **pixi** (`pixi install`, `linux-64` only). The default pixi env already ships `torchvision`, `lightning`, `timm`, `zuko`, `scoringrules`, `properscoring` and `iminuit`. Other benchmark libraries are package extras installed with pip into that env (or a venv) when needed.
 
 ---
 
@@ -43,7 +43,7 @@ This pulls in **conformal + bayesian + tweedie + foundation + boosting + image +
 | SBI       | `pip install -e ".[sbi]"`        | `sbi` (git pin), `pyro-ppl`; then `pip install --no-deps "sbibm==1.1.0"` |
 | Causal    | `pip install -e ".[causal]"`     | `econml>=0.17.0`, `doubleml>=0.11.4` |
 | Distributional | `pip install -e ".[distributional]"` | `ngboost>=0.5.11`, `laplace-torch>=0.2.3` |
-| Scoring   | `pip install -e ".[scoring]"`    | `scoringrules>=0.11.0`, `properscoring` |
+| Scoring   | `pip install -e ".[scoring]"`    | `scoringrules>=0.12.0`, `properscoring` |
 | Test      | `pip install -e ".[test]"`       | `pytest`, `pytest-cov`, `PyYAML` |
 | Dev       | `pip install -e ".[dev]"`        | `ruff`, `ty` |
 
@@ -106,7 +106,7 @@ pip install -e ".[conformal,bayesian,foundation]"
 | `sbi` | `sbi_parity`, `density_parity` (sbi estimators); sbibm tasks and reference posteriors |
 | `causal` | EconML `causal`, EconML + DoubleML `orthogonal_inference` |
 | `distributional` | Declared, not yet imported by any suite |
-| `scoring` | Declared, not yet imported; reserved for the metrics parity tests vs `scoringrules` (`RELEASE_0.3_STATUS.md`) |
+| `scoring` | `scoringrules` is imported by the metric parity tests (`tests/test_binned_cdf_parity.py`, `tests/test_metrics_scoringrules_parity.py`); `properscoring` is declared and unused |
 
 The Student-t mixture benchmark (`tools/student_t_mixture_bench.py`) needs no extra: scipy
 (parity references), mpmath (large-df referee; a torch dependency via sympy) and zuko (NSF

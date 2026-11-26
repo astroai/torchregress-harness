@@ -1,6 +1,6 @@
 {
   "torchregress_version": "0.3.0",
-  "torchregress_commit": "93412e1",
+  "torchregress_commit": "edab004",
   "modules": {
     "losses": {
       "AFTLoss": {
@@ -423,6 +423,7 @@
           "image_calibration",
           "image_conformal",
           "keypoint_regression",
+          "known_covariance",
           "likelihoods",
           "multivariate_intervals",
           "photoz_imaging",
@@ -484,6 +485,20 @@
       "JointBinnedDensityLoss": {
         "suites": [
           "noise_aware_density"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "KnownCovarianceGaussianNLL": {
+        "suites": [
+          "known_covariance"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "KnownCovarianceGaussianResult": {
+        "suites": [
+          "known_covariance"
         ],
         "status": "covered",
         "reason": ""
@@ -664,6 +679,7 @@
       },
       "NeuralRatioLoss": {
         "suites": [
+          "likelihood_inference",
           "likelihood_ratio"
         ],
         "status": "covered",
@@ -712,6 +728,7 @@
           "freia_parity",
           "image_density_parity",
           "keypoint_regression",
+          "likelihood_inference",
           "likelihood_ratio",
           "likelihoods",
           "multivariate_intervals",
@@ -1148,6 +1165,7 @@
       "build_ratio_classifier": {
         "suites": [
           "distributional_bins",
+          "likelihood_inference",
           "likelihood_ratio",
           "multivariate_intervals"
         ],
@@ -1188,6 +1206,7 @@
           "freia_parity",
           "image_density_parity",
           "keypoint_regression",
+          "likelihood_inference",
           "likelihood_ratio",
           "likelihoods",
           "multivariate_intervals",
@@ -1248,6 +1267,13 @@
       "johnson_su_nll": {
         "suites": [
           "likelihoods"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "known_covariance_gaussian_nll": {
+        "suites": [
+          "known_covariance"
         ],
         "status": "covered",
         "reason": ""
@@ -2856,9 +2882,30 @@
       }
     },
     "inference": {
+      "BinnedCoverage": {
+        "suites": [
+          "neyman_sets"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "CriticalValueRegressor": {
+        "suites": [
+          "neyman_sets"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
       "MixtureFractionEstimate": {
         "suites": [
           "likelihood_ratio"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "NeymanConfidenceSet": {
+        "suites": [
+          "neyman_sets"
         ],
         "status": "covered",
         "reason": ""
@@ -2875,9 +2922,37 @@
         "status": "covered",
         "reason": ""
       },
+      "ProfileInterval": {
+        "suites": [
+          "likelihood_inference"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "ScoreMaximum": {
+        "suites": [
+          "likelihood_inference"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "SmoothCoverage": {
+        "suites": [
+          "neyman_sets"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
       "WifiRatioEnsemble": {
         "suites": [
           "likelihood_ratio"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "binned_conditional_coverage": {
+        "suites": [
+          "neyman_sets"
         ],
         "status": "covered",
         "reason": ""
@@ -2891,9 +2966,30 @@
         "status": "covered",
         "reason": ""
       },
+      "flow_score": {
+        "suites": [
+          "likelihood_inference"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
       "grid_log_posterior": {
         "suites": [
           "likelihood_ratio"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "likelihood_ratio_statistic": {
+        "suites": [
+          "likelihood_inference"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "maximize_score": {
+        "suites": [
+          "likelihood_inference"
         ],
         "status": "covered",
         "reason": ""
@@ -2973,9 +3069,37 @@
         "status": "covered",
         "reason": ""
       },
+      "profile_interval": {
+        "suites": [
+          "likelihood_inference"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
       "random_fourier_features": {
         "suites": [
           "orthogonal_inference"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "ratio_classifier_score": {
+        "suites": [
+          "likelihood_inference"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "smooth_conditional_coverage": {
+        "suites": [
+          "neyman_sets"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
+      "wilks_threshold": {
+        "suites": [
+          "likelihood_inference"
         ],
         "status": "covered",
         "reason": ""
@@ -3258,12 +3382,12 @@
     }
   },
   "summary": {
-    "exports": 462,
-    "covered": 298,
+    "exports": 479,
+    "covered": 315,
     "allowlisted": 164,
     "uncovered": 0,
-    "unique_names": 461,
-    "unique_covered": 297
+    "unique_names": 478,
+    "unique_covered": 314
   },
   "stale_allowlist": []
 }

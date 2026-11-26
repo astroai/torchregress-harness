@@ -56,6 +56,29 @@ from harness.devices import set_default_device
 from harness.runners import HarnessRunner
 
 
+def _split_seed_for(dataset_name: str, args: argparse.Namespace) -> int | None:
+    """Split seed to pass to ``dataset_name``'s loader, or ``None`` to keep its default.
+
+    ``--split-seed`` wins over ``--vary-split`` (which reuses ``--seed``).  A loader
+    without a ``seed`` parameter has a fixed upstream split and is left alone, as is a
+    design that a suite draws itself (not in the registry).
+    """
+    import inspect
+
+    from harness.datasets import DATASET_REGISTRY
+
+    wanted = args.split_seed if args.split_seed is not None else None
+    if wanted is None and args.vary_split:
+        wanted = args.seed
+    if wanted is None or dataset_name not in DATASET_REGISTRY:
+        return None
+    try:
+        params = inspect.signature(DATASET_REGISTRY[dataset_name].loader).parameters
+    except (TypeError, ValueError):
+        return None
+    return int(wanted) if "seed" in params else None
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run torchregress-harness suites.")
     parser.add_argument(
@@ -80,6 +103,20 @@ def main() -> None:
         type=int,
         default=42,
         help="Random seed for reproducibility",
+    )
+    parser.add_argument(
+        "--split-seed",
+        type=int,
+        default=None,
+        help=(
+            "Seed of the train/test split for registry datasets whose loader takes one "
+            "(default: the loader's own fixed default, so the split is the same for every --seed)"
+        ),
+    )
+    parser.add_argument(
+        "--vary-split",
+        action="store_true",
+        help="Use --seed as the split seed too: repeated random splits instead of one fixed split",
     )
     parser.add_argument(
         "--device",
@@ -248,6 +285,9 @@ def main() -> None:
                         load_kw["n_samples"] = 200
                     if args.img_size is not None and "image" in dataset_name:
                         load_kw["img_size"] = args.img_size
+                    split_seed = _split_seed_for(dataset_name, args)
+                    if split_seed is not None:
+                        load_kw["seed"] = split_seed
                     split = load_dataset(dataset_name, **load_kw)  # type: ignore[arg-type]
                 except KeyError:
                     # Suite-generated designs (orthogonal_inference,
@@ -261,6 +301,13 @@ def main() -> None:
                     continue
 
                 rows = suite.run(dataset_name, config, splits=split)
+                # Provenance of the split: an integer when this run chose it, else the
+                # loader's fixed default (or a design the suite draws from --seed).
+                for row in rows:
+                    row.setdefault(
+                        "SplitSeed",
+                        load_kw.get("seed", "loader default" if split is not None else "suite"),
+                    )
                 all_rows.extend(rows)
 
                 for row in rows:

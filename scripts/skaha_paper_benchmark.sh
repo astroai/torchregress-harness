@@ -36,7 +36,7 @@
 #                  prefetch TabPFN 9 / TabICL weights into $HF_HOME
 #
 # Pins (keep in sync with EXTERNAL_PINS.md):
-#   MAPIE           3b84b8212d    (branch master, 2026-09-30)
+#   MAPIE           e4c4f5f7da    (branch master, 2026-11-19)
 #   torch-uncertainty 3f82fe5d15  (main HEAD, 2026-08-07; after tag v0.13.0)
 set -euo pipefail
 
@@ -56,12 +56,12 @@ export PIXI_UV_CACHE_DIR="$UV_CACHE_DIR"
 echo "[caches] PIXI_HOME=$PIXI_HOME UV_CACHE_DIR=$UV_CACHE_DIR"
 
 RUN_ID="${1:-${RUN_ID:-$(date +%Y%m%d_%H%M%S)}}"
-MAPIE_PIN="${MAPIE_PIN:-3b84b8212d}"
+MAPIE_PIN="${MAPIE_PIN:-e4c4f5f7daeaa7c8b09323852ad1997e506891a2}"
 TU_PIN="${TU_PIN:-3f82fe5d15}"
 
 # --- persistent root ---------------------------------------------------------
 pick_root() {
-  for cand in /arc/projects/ots/torchregress-harness /arc/home/sfabbro/torchregress-harness; do
+  for cand in /arc/projects/astroai/torchregress/harness /arc/home/sfabbro/torchregress-harness; do
     if mkdir -p "$cand/.wtest" 2>/dev/null; then
       rmdir "$cand/.wtest" 2>/dev/null || true
       echo "$cand"
