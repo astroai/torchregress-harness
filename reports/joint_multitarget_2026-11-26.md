@@ -3,10 +3,12 @@
 Suites `joint_regression`, `marginal_ratio`, `density_parity` and `fm_multitarget`, one
 seed (0), on CANFAR. Library `torchregress` at `40062c7`, harness at `0d03862`
 (runs `release_20261126_1251` for the tabular group, `release_20261126_1252` for the
-foundation-model group), with two exceptions: `joint_regression / mt_rf1` is from the
-re-run on library `3c11d77` (run `release_20261126_1515`, after the fixes it prompted),
-and the 1M-row `density_parity` job ran earlier the same day on library `d917525`
-(run `release_20261126_1052`), before the changes listed in section 2.
+foundation-model group), with three exceptions: `joint_regression / mt_rf1` is from the
+re-run on library `3c11d77` (run `release_20261126_1515`, after the fixes it prompted);
+the six `density_parity` sets are from a re-run on library `8d64ef0` (run
+`release_20261126_1910`, harness `5858b9f`); and the 1M-row `density_parity` job ran
+earlier the same day on library `d917525` (run `release_20261126_1052`), before the
+changes listed in section 2.
 
 **Read this first.**
 
@@ -14,10 +16,12 @@ and the 1M-row `density_parity` job ran earlier the same day on library `d917525
   (`NLLGapSE`, about 0.02 to 0.04 nats on the 3- and 4-target synthetic designs) are not
   differences.
 - `joint_regression` scores at most 1,000 test rows per job (`JOINT_MAX_TEST=1000`).
-- Two of 25 jobs are missing: `joint_regression / mt_scm20d` was stopped after five hours
+- One of 25 jobs is missing: `joint_regression / mt_scm20d` was stopped after five hours
   (its flow rows do not finish at 16 targets, section 3) and resubmitted without the
-  pure-flow rows together with `density_parity / mt_jura`, which was queued behind it
-  (run `release_20261126_1828`, library `8d64ef0`). Nothing below speaks for them.
+  pure-flow rows (run `release_20261126_1828`, library `8d64ef0`). Nothing below speaks
+  for it.
+- Two real sets have repeated target values (a price cap, rounding), on which a log score
+  partly measures how sharply a model spikes; section 4.3 separates the two.
 - Section 4.2 is a later run on library `8d64ef0`, the only one with three seeds.
 - `joint_nuisance_d32` ran without the three rows that sample only from a flow
   (`tr_JointRegressor_flow`, `ladder_FlowDependence`, `adapter_DensityEnsemble`); see
@@ -51,13 +55,19 @@ and the 1M-row `density_parity` job ran earlier the same day on library `d917525
    (32 targets) against 0.05 and 2.07 for the oracle; the projection of a region
    calibrated for all targets covers 1.00 and has log volume 1.22 and 4.25, that is 2 and
    7 times larger.
-4. **Against sbi and pzflow on real data (`density_parity`, five sets).**
-   `JointRegressor()` has the best log score on three (`energy_efficiency`, `mt_enb`,
-   `mt_scm20d`) and is second on two, behind sbi's NSF with the shared trainer
-   (`california_housing` 0.18 against 0.12; `mt_rf1` -16.76 against -17.13). On the
-   energy score it is first on two sets, second on one and third on two; on `mt_scm20d`
-   pzflow has the best energy and variogram scores (0.80 against 0.91) with a log score of
-   -0.46 against -3.34 and 80% marginal coverage at a nominal 90%.
+4. **Against sbi and pzflow on real data (`density_parity`, six sets, library
+   `8d64ef0`).** `JointRegressor()` has the best log score on five (`energy_efficiency`,
+   `mt_enb`, `mt_jura`, `mt_rf1`, `mt_scm20d`) and is second on `california_housing`
+   (0.135 against 0.122 for sbi's nflows NSF with the shared trainer). That gap comes
+   from the 4.3% of test rows at the price cap, a repeated value: sbi's NSF scores -3.59
+   nats there against -1.04, and is 0.10 nats behind on the other rows. With the targets
+   jittered by 2% of a standard deviation `JointRegressor` leads on both sets with
+   repeated values (0.196 against 0.267 on `california_housing`, -15.04 against -13.69
+   on `mt_rf1`; section 4.3). On the energy score it is first on three sets, second on
+   two (`mt_enb` behind torchregress BPF; `mt_jura` behind pzflow, 0.537 against 0.516
+   on 72 test rows) and third on `mt_scm20d`, where pzflow has the best energy and
+   variogram scores (0.80 against 0.91) with a log score of -0.46 against -3.34 and a
+   90% highest-density region that contains 33% of the test rows.
 5. **One million rows, 6 targets (library `d917525`).** `JointRegressor()` has the best
    log score (0.418; sbi NSF 0.566, torchregress NSF 0.606) and ties on energy and
    variogram scores, but takes 5,717 s to fit against 370 to 500 s for a single flow.
@@ -99,6 +109,7 @@ and the 1M-row `density_parity` job ran earlier the same day on library `d917525
 | `adapter_SampleMarginals` 1.3 nats above the quantile grid it is drawn from | `SampleMarginals` keeps `round(2 sqrt(S))` knots (`7a39b70`, after the tabular run) | Not in these tables; measured bias per target -0.42 before, -0.08 after at 200 draws |
 | `mt_rf1`: the default and its Gaussian head raised `linalg.cholesky: not positive-definite` | Jittered Cholesky in `GaussianJoint` and `MahalanobisScore` (`3c11d77`) | Both rows run in the re-run |
 | `mt_rf1`: one test row with a feature 178 standard deviations out; log densities of -1e11 | `JointRegressor(clip_features=True)` clamps features to the training range (`3c11d77`) | Mixture head 30.4 before, 9.8 after; Sklar 54.0 and 7.3; the default 6.9. The suite's hand-written rows have no clamp and still explode on that row (`torch_MVN_MLP` 2e23, quantile ladder 2,175, copula spline 1,975) |
+| `density_parity`: the default second to sbi's NSF on `california_housing` (0.180 against 0.122) and `mt_rf1` (-16.76 against -17.13) on library `40062c7` | None aimed at it; re-run on `8d64ef0` | 0.135 and -17.75; every other row, and the default on the other sets, reproduce to three decimals. The feature clamp (`3c11d77`) is the likely cause; not isolated |
 | Small samples (finding 7) | `JointRegressor(cv=K)`: cross-fitted fold models, cross-conformal regions (after these runs) | Coverage range over seeds 0.75-0.97 to 0.92-0.96 on `mt_jura`; proven guarantee 1 - 2 alpha, not 1 - alpha |
 
 Tried and not adopted: coupling spline flows (`passes=2`) instead of autoregressive ones,
@@ -124,8 +135,11 @@ worse (0.70 to 1.0 nats against 0.32).
   sbi's NRE-C takes 40 to 100 s at the same accuracy on the linear designs.
 - **Coverage on `joint_nuisance_d8`**: 0.878 at a nominal 0.90 for the default's full
   region (about two standard errors low); to be checked over seeds.
-- **Against nflows and pzflow**: sbi's nflows-backed NSF is ahead on log score on two
-  real sets and pzflow on sample scores on one; neither gap has been diagnosed.
+- **Repeated target values**: section 4.3. The suite should report a jittered log score
+  next to the raw one. The library has no model for atoms (a censoring cap, rounding),
+  which is what such targets call for; a continuous density can only spike on them.
+- **pzflow on sample scores**: best energy score on `mt_scm20d` and `mt_jura` and best
+  variogram score on `mt_scm20d`, with poor densities; not diagnosed.
 
 ## 4. Tables
 
@@ -353,68 +367,113 @@ worse (0.70 to 1.0 nats against 0.32).
 
 
 
+Run `release_20261126_1910`, library `8d64ef0`. `california_housing` and `mt_rf1` have
+repeated target values: read their log scores with section 4.3.
+
 **density_parity: NLL on standardised targets (lower is better)**
 
-| Method | california_housing | energy_efficiency | mt_enb | mt_rf1 | mt_scm20d |
-|:--|:-:|:-:|:-:|:-:|:-:|
-| torchregress_JointRegressor | 0.180 | -2.832 | -2.879 | -16.764 | -3.340 |
-| pzflow_NSF | 0.263 | -2.484 | -2.640 | -5.457 | -0.463 |
-| sbi_MAF | 0.550 | -1.484 | -1.233 | -13.695 | -1.629 |
-| sbi_MDN | 0.287 | -1.286 | -1.482 | 74.347 | 0.230 |
-| sbi_NPE_NSF | 0.227 | -1.563 | -1.735 | -7.417 | -0.346 |
-| sbi_NSF | 0.122 | -1.171 | -1.302 | -17.125 | -2.149 |
-| sbi_zuko_MAF | 0.503 | -1.375 | -1.756 | 2630.658 | -0.199 |
-| sbi_zuko_NSF | 0.184 | -1.505 | -1.176 | -15.974 | -2.456 |
-| torchregress_BPF | 0.291 | -1.575 | -2.372 | -14.649 | -2.824 |
-| torchregress_CFM | – | – | – | – | – |
-| torchregress_CopulaSpline | 0.254 | -0.993 | -1.347 | – | -0.631 |
-| torchregress_MAF | 0.563 | -1.558 | -1.556 | 270.247 | -1.486 |
-| torchregress_MDN | 0.278 | -1.694 | -0.751 | 487.672 | 0.753 |
-| torchregress_NFM | 0.599 | 0.526 | 0.600 | 1.562 | 6.066 |
-| torchregress_NSF | 0.262 | -1.233 | -1.648 | -15.048 | -2.540 |
-| torchregress_cINN | 0.563 | -1.462 | -1.593 | 31.580 | -1.016 |
+| Method | california_housing | energy_efficiency | mt_enb | mt_jura | mt_rf1 | mt_scm20d |
+|:--|:-:|:-:|:-:|:-:|:-:|:-:|
+| torchregress_JointRegressor | 0.135 | -2.832 | -2.879 | 1.413 | -17.750 | -3.340 |
+| pzflow_NSF | 0.263 | -2.484 | -2.640 | 2.888 | -5.457 | -0.463 |
+| sbi_MAF | 0.550 | -1.484 | -1.233 | 2.351 | -13.695 | -1.629 |
+| sbi_MDN | 0.287 | -1.286 | -1.482 | 1.824 | 74.347 | 0.230 |
+| sbi_NPE_NSF | 0.227 | -1.563 | -1.735 | 1.808 | -7.417 | -0.346 |
+| sbi_NSF | 0.122 | -1.171 | -1.302 | 2.034 | -17.125 | -2.149 |
+| sbi_zuko_MAF | 0.503 | -1.375 | -1.756 | 2.203 | 2630.658 | -0.199 |
+| sbi_zuko_NSF | 0.184 | -1.505 | -1.176 | 1.844 | -15.974 | -2.456 |
+| torchregress_BPF | 0.291 | -1.575 | -2.372 | 1.427 | -14.649 | -2.824 |
+| torchregress_CFM | – | – | – | – | – | – |
+| torchregress_CopulaSpline | 0.254 | -0.993 | -1.347 | 1.739 | – | -0.631 |
+| torchregress_MAF | 0.563 | -1.558 | -1.556 | 2.022 | 270.247 | -1.486 |
+| torchregress_MDN | 0.278 | -1.694 | -0.751 | 2.091 | 487.672 | 0.753 |
+| torchregress_NFM | 0.599 | 0.526 | 0.600 | 2.429 | 1.562 | 6.066 |
+| torchregress_NSF | 0.262 | -1.233 | -1.648 | 1.572 | -15.048 | -2.540 |
+| torchregress_cINN | 0.563 | -1.462 | -1.593 | 1.814 | 31.580 | -1.016 |
 
 **density_parity: ES on standardised targets (lower is better)**
 
-| Method | california_housing | energy_efficiency | mt_enb | mt_rf1 | mt_scm20d |
-|:--|:-:|:-:|:-:|:-:|:-:|
-| torchregress_JointRegressor | 0.216 | 0.099 | 0.116 | 0.106 | 0.905 |
-| pzflow_NSF | 0.224 | 0.163 | 0.147 | 0.466 | 0.804 |
-| sbi_MAF | 0.243 | 0.143 | 0.180 | 0.106 | 0.939 |
-| sbi_MDN | 0.231 | 0.223 | 0.215 | 0.191 | 1.324 |
-| sbi_NPE_NSF | 0.233 | 0.223 | 0.216 | 0.468 | 1.233 |
-| sbi_NSF | 0.222 | 0.247 | 0.237 | 0.098 | 0.898 |
-| sbi_zuko_MAF | 0.244 | 0.159 | 0.146 | 0.145 | 1.098 |
-| sbi_zuko_NSF | 0.229 | 0.208 | 0.216 | 0.114 | 0.914 |
-| torchregress_BPF | 0.229 | 0.151 | 0.102 | 0.100 | 0.920 |
-| torchregress_CFM | 0.252 | 0.188 | 0.209 | 0.246 | 0.999 |
-| torchregress_CopulaSpline | 0.240 | 0.214 | 0.199 | 0.117 | 1.121 |
-| torchregress_MAF | 0.241 | 0.154 | 0.160 | 0.143 | 0.959 |
-| torchregress_MDN | 0.229 | 0.188 | 0.247 | 0.222 | 1.431 |
-| torchregress_NFM | 0.249 | 0.238 | 0.253 | 0.455 | 1.074 |
-| torchregress_NSF | 0.238 | 0.212 | 0.184 | 0.146 | 0.974 |
-| torchregress_cINN | 0.241 | 0.160 | 0.148 | 0.160 | 0.972 |
+| Method | california_housing | energy_efficiency | mt_enb | mt_jura | mt_rf1 | mt_scm20d |
+|:--|:-:|:-:|:-:|:-:|:-:|:-:|
+| torchregress_JointRegressor | 0.209 | 0.099 | 0.116 | 0.537 | 0.089 | 0.905 |
+| pzflow_NSF | 0.224 | 0.163 | 0.147 | 0.516 | 0.466 | 0.804 |
+| sbi_MAF | 0.243 | 0.143 | 0.180 | 0.825 | 0.106 | 0.939 |
+| sbi_MDN | 0.231 | 0.223 | 0.215 | 0.598 | 0.191 | 1.324 |
+| sbi_NPE_NSF | 0.233 | 0.223 | 0.216 | 0.565 | 0.468 | 1.233 |
+| sbi_NSF | 0.222 | 0.247 | 0.237 | 0.663 | 0.098 | 0.898 |
+| sbi_zuko_MAF | 0.244 | 0.159 | 0.146 | 0.666 | 0.145 | 1.098 |
+| sbi_zuko_NSF | 0.229 | 0.208 | 0.216 | 0.602 | 0.114 | 0.914 |
+| torchregress_BPF | 0.229 | 0.151 | 0.102 | 0.555 | 0.100 | 0.920 |
+| torchregress_CFM | 0.252 | 0.188 | 0.209 | 0.728 | 0.246 | 0.999 |
+| torchregress_CopulaSpline | 0.240 | 0.214 | 0.199 | 0.589 | 0.117 | 1.121 |
+| torchregress_MAF | 0.241 | 0.154 | 0.160 | 0.643 | 0.143 | 0.959 |
+| torchregress_MDN | 0.229 | 0.188 | 0.247 | 0.673 | 0.222 | 1.431 |
+| torchregress_NFM | 0.249 | 0.238 | 0.253 | 0.603 | 0.455 | 1.074 |
+| torchregress_NSF | 0.238 | 0.212 | 0.184 | 0.578 | 0.146 | 0.974 |
+| torchregress_cINN | 0.241 | 0.160 | 0.148 | 0.561 | 0.160 | 0.972 |
+
+**density_parity: variogram score (lower is better)**
+
+| Method | california_housing | energy_efficiency | mt_enb | mt_jura | mt_rf1 | mt_scm20d |
+|:--|:-:|:-:|:-:|:-:|:-:|:-:|
+| torchregress_JointRegressor | – | 0.009 | 0.009 | 0.327 | 0.123 | 5.941 |
+| pzflow_NSF | – | 0.010 | 0.012 | 0.333 | 1.062 | 5.483 |
+| sbi_MAF | – | 0.012 | 0.016 | 0.375 | 0.118 | 6.322 |
+| sbi_MDN | – | 0.023 | 0.022 | 0.394 | 0.337 | 8.934 |
+| sbi_NPE_NSF | – | 0.019 | 0.017 | 0.344 | 1.004 | 8.152 |
+| sbi_NSF | – | 0.022 | 0.019 | 0.376 | 0.117 | 5.982 |
+| sbi_zuko_MAF | – | 0.016 | 0.015 | 0.378 | 0.270 | 7.329 |
+| sbi_zuko_NSF | – | 0.021 | 0.024 | 0.381 | 0.144 | 6.136 |
+| torchregress_BPF | – | 0.014 | 0.010 | 0.337 | 0.116 | 6.033 |
+| torchregress_CFM | – | 0.031 | 0.037 | 0.479 | 0.455 | 7.311 |
+| torchregress_CopulaSpline | – | 0.021 | 0.018 | 0.361 | 0.161 | 7.426 |
+| torchregress_MAF | – | 0.015 | 0.014 | 0.371 | 0.196 | 6.374 |
+| torchregress_MDN | – | 0.015 | 0.024 | 0.387 | 0.465 | 8.936 |
+| torchregress_NFM | – | 0.097 | 0.107 | 0.372 | 1.476 | 10.119 |
+| torchregress_NSF | – | 0.021 | 0.021 | 0.358 | 0.220 | 6.391 |
+| torchregress_cINN | – | 0.013 | 0.015 | 0.336 | 0.249 | 6.619 |
+
+**density_parity: coverage of the 90% highest-density region from the model's own draws (no conformal step)**
+
+| Method | california_housing | energy_efficiency | mt_enb | mt_jura | mt_rf1 | mt_scm20d |
+|:--|:-:|:-:|:-:|:-:|:-:|:-:|
+| torchregress_JointRegressor | 0.909 | 0.961 | 0.942 | 0.931 | 0.946 | 0.870 |
+| pzflow_NSF | 0.843 | 0.857 | 0.883 | 0.444 | 0.896 | 0.326 |
+| sbi_MAF | 0.900 | 0.896 | 0.896 | 0.889 | 0.887 | 0.719 |
+| sbi_MDN | 0.860 | 0.944 | 0.968 | 0.875 | 0.915 | 0.755 |
+| sbi_NPE_NSF | 0.893 | 0.948 | 0.890 | 0.861 | 0.918 | 0.751 |
+| sbi_NSF | 0.885 | 0.913 | 0.922 | 0.889 | 0.903 | 0.603 |
+| sbi_zuko_MAF | 0.899 | 0.818 | 0.877 | 0.847 | 0.910 | 0.810 |
+| sbi_zuko_NSF | 0.880 | 0.957 | 0.955 | 0.806 | 0.934 | 0.725 |
+| torchregress_BPF | 0.871 | 0.874 | 0.890 | 0.792 | 0.965 | 0.694 |
+| torchregress_CFM | – | – | – | – | – | – |
+| torchregress_CopulaSpline | 0.900 | 0.835 | 0.877 | 0.764 | – | 0.672 |
+| torchregress_MAF | 0.917 | 0.879 | 0.922 | 0.903 | 0.907 | 0.735 |
+| torchregress_MDN | 0.867 | 0.931 | 0.890 | 0.875 | 0.928 | 0.772 |
+| torchregress_NFM | 0.890 | 1.000 | 1.000 | 0.847 | 0.999 | 0.958 |
+| torchregress_NSF | 0.860 | 0.926 | 0.942 | 0.875 | 0.935 | 0.790 |
+| torchregress_cINN | 0.917 | 0.913 | 0.857 | 0.903 | 0.913 | 0.717 |
 
 **density_parity: training time (s)**
 
-| Method | california_housing | energy_efficiency | mt_enb | mt_rf1 | mt_scm20d |
-|:--|:-:|:-:|:-:|:-:|:-:|
-| torchregress_JointRegressor | 23 | 16 | 18 | 269 | 172 |
-| pzflow_NSF | 18 | 16 | 17 | 28 | 290 |
-| sbi_MAF | 4 | 2 | 1 | 41 | 20 |
-| sbi_MDN | 4 | 1 | 2 | 51 | 38 |
-| sbi_NPE_NSF | 19 | 4 | 5 | 47 | 80 |
-| sbi_NSF | 29 | 3 | 5 | 159 | 67 |
-| sbi_zuko_MAF | 3 | 2 | 2 | 45 | 15 |
-| sbi_zuko_NSF | 12 | 4 | 3 | 124 | 97 |
-| torchregress_BPF | 45 | 12 | 20 | 305 | 156 |
-| torchregress_CFM | 2 | 1 | 0 | 7 | 6 |
-| torchregress_CopulaSpline | 3 | 1 | 1 | 59 | 17 |
-| torchregress_MAF | 5 | 2 | 2 | 53 | 32 |
-| torchregress_MDN | 4 | 2 | 0 | 42 | 32 |
-| torchregress_NFM | 4 | 3 | 1 | 16 | 28 |
-| torchregress_NSF | 9 | 3 | 3 | 69 | 51 |
-| torchregress_cINN | 5 | 3 | 3 | 40 | 18 |
+| Method | california_housing | energy_efficiency | mt_enb | mt_jura | mt_rf1 | mt_scm20d |
+|:--|:-:|:-:|:-:|:-:|:-:|:-:|
+| torchregress_JointRegressor | 25 | 16 | 18 | 6 | 331 | 170 |
+| pzflow_NSF | 17 | 16 | 16 | 17 | 30 | 281 |
+| sbi_MAF | 4 | 2 | 2 | 1 | 27 | 20 |
+| sbi_MDN | 4 | 1 | 3 | 1 | 42 | 38 |
+| sbi_NPE_NSF | 19 | 4 | 6 | 5 | 36 | 78 |
+| sbi_NSF | 23 | 3 | 5 | 2 | 110 | 67 |
+| sbi_zuko_MAF | 3 | 2 | 4 | 1 | 30 | 15 |
+| sbi_zuko_NSF | 10 | 4 | 3 | 2 | 73 | 90 |
+| torchregress_BPF | 33 | 12 | 20 | 4 | 197 | 154 |
+| torchregress_CFM | 1 | 0 | 1 | 0 | 4 | 6 |
+| torchregress_CopulaSpline | 3 | 1 | 3 | 1 | 44 | 16 |
+| torchregress_MAF | 5 | 2 | 2 | 1 | 38 | 29 |
+| torchregress_MDN | 4 | 2 | 1 | 0 | 32 | 32 |
+| torchregress_NFM | 4 | 2 | 2 | 2 | 12 | 28 |
+| torchregress_NSF | 9 | 3 | 3 | 1 | 53 | 52 |
+| torchregress_cINN | 5 | 3 | 3 | 1 | 30 | 18 |
 
 **fm_multitarget / mt_enb: NLL**
 
@@ -690,6 +749,46 @@ The test sets have 154 and 72 rows, so one standard error of a coverage is about
 and 0.035. The cross-conformal region's proven coverage is 1 - 2 alpha (0.80 here) minus
 a small term, not 0.90.
 
+### 4.3 Repeated target values in `density_parity` (library `8d64ef0`)
+
+`tools/diagnose_density_ties.py`, seed 0, CANFAR job `d1-ties`: the suite's split, trainer
+and 1,000 test rows, four rows per set. A target value that repeats is an atom of the
+target distribution, and a continuous density can gain log likelihood on it without
+bound, so the raw log score mixes two things: the fit away from the atoms and the height
+of the spikes on them. "Jittered" adds Gaussian noise of 0.02 training standard
+deviations to the train and test targets (the same noise for every row of the table),
+which bounds the density, and refits.
+
+**`california_housing`** (3,500 training rows, 1,984 distinct target values,
+4.9% of the rows at the price cap; 43 of the 1,000 test rows are at the cap)
+
+| Method | NLL | NLL at the cap | NLL below the cap | NLL, jittered | ES, jittered |
+|:--|:-:|:-:|:-:|:-:|:-:|
+| `JointRegressor()` | 0.135 | -1.04 | 0.188 | 0.196 | 0.215 |
+| sbi NSF (nflows) | 0.122 | -3.59 | 0.289 | 0.267 | 0.230 |
+| sbi NSF (zuko) | 0.184 | -2.46 | 0.303 | 0.296 | 0.233 |
+| torchregress NSF (zuko) | 0.262 | -2.10 | 0.368 | 0.297 | 0.234 |
+
+**`mt_rf1`** (7,204 training rows, 8 targets with 230 to 802 distinct values each; the
+most frequent value of a target holds 0.9% to 7.6% of the rows; a test row repeats a
+training value on 7.9 of its 8 targets on average)
+
+| Method | NLL | ES | NLL, jittered | ES, jittered |
+|:--|:-:|:-:|:-:|:-:|
+| `JointRegressor()` | -17.75 | 0.089 | -15.04 | 0.089 |
+| sbi NSF (nflows) | -17.13 | 0.098 | -12.49 | 0.174 |
+| sbi NSF (zuko) | -15.97 | 0.114 | -13.69 | 0.117 |
+| torchregress NSF (zuko) | -15.05 | 0.146 | -12.65 | 0.148 |
+
+Reading. On `california_housing` the nflows NSF is ahead only on the capped rows; below
+the cap and after jittering, `JointRegressor()` is ahead of the three flows. On `mt_rf1`
+every row is made of repeated values; jittering removes about 2.7 nats from
+`JointRegressor()` and 4.6 from the nflows NSF, which goes from second to last of the
+four. One seed and one noise level: the jittered ranking is evidence about these two
+sets, not a general statement about the libraries. The three NSF rows share the encoder
+and the trainer, so their differences come from the spline implementations and their
+defaults (bin count, tail bound, minimum bin width), which this run does not separate.
+
 ## 5. Reproduce
 
 ```bash
@@ -703,3 +802,9 @@ The foundation-model group needs its fixed 64 GB (do not pass `FLEX=1`: a flexib
 is capped at 32 GB and died on `mt_scm20d`). For `joint_nuisance_d32` pass `JOINT_METHODS`
 without the three pure-flow rows. Result files:
 `/arc/projects/astroai/torchregress/harness/runs/<run>/<group>/`.
+
+Section 4.3 (needs sbi installed in the environment, as the release jobs do):
+
+```bash
+PYTHONPATH=src:. python tools/diagnose_density_ties.py california_housing mt_rf1
+```
