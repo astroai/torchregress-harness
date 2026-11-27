@@ -14,8 +14,11 @@ and the 1M-row `density_parity` job ran earlier the same day on library `d917525
   (`NLLGapSE`, about 0.02 to 0.04 nats on the 3- and 4-target synthetic designs) are not
   differences.
 - `joint_regression` scores at most 1,000 test rows per job (`JOINT_MAX_TEST=1000`).
-- Two of 25 jobs had not finished when this was written: `joint_regression / mt_scm20d`
-  (more than four hours in) and `density_parity / mt_jura`. Nothing below speaks for them.
+- Two of 25 jobs are missing: `joint_regression / mt_scm20d` was stopped after five hours
+  (its flow rows do not finish at 16 targets, section 3) and resubmitted without the
+  pure-flow rows together with `density_parity / mt_jura`, which was queued behind it
+  (run `release_20261126_1828`, library `8d64ef0`). Nothing below speaks for them.
+- Section 4.2 is a later run on library `8d64ef0`, the only one with three seeds.
 - `joint_nuisance_d32` ran without the three rows that sample only from a flow
   (`tr_JointRegressor_flow`, `ladder_FlowDependence`, `adapter_DensityEnsemble`); see
   section 3.
@@ -70,9 +73,13 @@ and the 1M-row `density_parity` job ran earlier the same day on library `d917525
    implementations, and mixing three gains about 0.35. On `mt_jura` (193 rows) the
    estimator calibrates regions on 19 rows and the realised coverage ranges from 0.71 to
    0.99 over seeds (0.72 to 0.89 in this run). Cross-fitting (`JointRegressor(cv=K)`,
-   added after these runs; row `tr_JointRegressor_cv5`) narrows that range to 0.92 to
-   0.96 over four local seeds, is conservative on `mt_enb` (0.97 to 0.99) and does not
-   change the log score beyond the spread across seeds.
+   added after these runs; row `tr_JointRegressor_cv5`, section 4.2, three seeds) gives
+   coverage of 0.96 to 0.99 on both sets against 0.75 to 1.00 and 0.86 to 0.93 for the
+   single split, so it is steadier and conservative, with regions of the same median
+   size; its log score is better by 0.14 and 0.21 nats on average, which is inside the
+   spread across seeds on `mt_jura` and about the size of it on `mt_enb`. Four local
+   seeds showed no log-score gain. On `mt_enb` the 3-flow ensemble row stays ahead (1.91
+   against 2.22).
 8. **Foundation-model marginals joined by the dependence ladder (`fm_multitarget`).** On
    `mt_scm20d` (4,800 rows, 16 targets) KumoTabular marginals with the ladder's choice
    have a negative log density of -8.37 against -7.58 for the same marginals taken as
@@ -645,6 +652,43 @@ worse (0.70 to 1.0 nats against 0.32).
 `JointRegressor` split: 940,000 training rows, 20,000 each for validation, recalibration
 and conformal calibration, batch 4,096; stacking weights mixture 0.09, Sklar 0.34, flow
 0.57. `pzflow_NSF` and `sbi_NPE_NSF` are skipped by the suite at 200,000 rows and above.
+
+### 4.2 Small real sets over three seeds, with the cross-fitted row (library `8d64ef0`)
+
+Run `release_20261126_1811`, seeds 0 to 2. Mean and [minimum, maximum] over the seeds;
+the region is each estimator's own 90% region.
+
+**`mt_enb`, 410 training rows, 2 targets**
+
+| Method | NLL | ES | region coverage | median log volume | fit s |
+|:--|:-:|:-:|:-:|:-:|:-:|
+| tr_JointRegressor_auto | 2.43 [2.22, 2.61] | 1.37 [1.22, 1.47] | 0.90 [0.86, 0.93] | 2.50 [2.24, 2.72] | 13 |
+| tr_JointRegressor_cv5 | 2.22 [2.01, 2.32] | 1.34 [1.15, 1.52] | 0.97 [0.96, 0.97] | 2.55 [2.36, 2.69] | 26 |
+| tr_JointRegressor_flow | 2.73 [2.23, 3.29] | 1.49 [0.95, 2.08] | 0.89 [0.84, 0.94] | 2.62 [1.74, 3.65] | 2 |
+| tr_JointRegressor_sklar | 3.34 [3.22, 3.53] | 1.94 [1.90, 1.96] | 0.93 [0.90, 0.98] | 3.72 [3.17, 4.20] | 2 |
+| adapter_DensityEnsemble | 1.91 [1.59, 2.08] | 0.98 [0.89, 1.09] | – | – | 6 |
+| adapter_CopulaSpline | 2.81 [2.66, 3.06] | 1.72 [1.52, 1.96] | – | – | 1 |
+| torch_MVN_MLP | 3.35 [3.22, 3.47] | 2.00 [1.89, 2.09] | – | – | 0.4 |
+| ngboost_MVN | 2.95 [2.88, 2.99] | 1.18 [1.15, 1.23] | – | – | 3 |
+| engression | – | 2.11 [2.03, 2.18] | – | – | 0.9 |
+
+**`mt_jura`, 193 training rows, 3 targets**
+
+| Method | NLL | ES | region coverage | median log volume | fit s |
+|:--|:-:|:-:|:-:|:-:|:-:|
+| tr_JointRegressor_auto | 5.85 [5.69, 6.02] | 3.99 [3.69, 4.15] | 0.85 [0.75, 1.00] | 6.24 [5.31, 7.83] | 5 |
+| tr_JointRegressor_cv5 | 5.71 [5.69, 5.76] | 3.79 [3.54, 3.96] | 0.97 [0.96, 0.99] | 6.42 [6.31, 6.50] | 9 |
+| tr_JointRegressor_flow | 6.27 [6.14, 6.48] | 4.33 [3.92, 4.60] | 0.87 [0.72, 1.00] | 6.66 [4.97, 8.50] | 0.5 |
+| tr_JointRegressor_sklar | 6.34 [6.16, 6.57] | 4.74 [4.10, 5.20] | 0.88 [0.82, 0.97] | 6.59 [5.50, 8.12] | 0.9 |
+| adapter_DensityEnsemble | 5.75 [5.58, 5.97] | 3.74 [3.46, 3.98] | – | – | 1 |
+| adapter_CopulaSpline | 6.01 [5.88, 6.20] | 3.96 [3.76, 4.17] | – | – | 0.2 |
+| torch_MVN_MLP | 7.28 [6.68, 8.30] | 5.08 [4.21, 5.78] | – | – | 0.1 |
+| ngboost_MVN | 10.69 [9.36, 11.77] | 4.92 [4.89, 4.95] | – | – | 4 |
+| engression | – | 4.56 [4.39, 4.78] | – | – | 0.6 |
+
+The test sets have 154 and 72 rows, so one standard error of a coverage is about 0.024
+and 0.035. The cross-conformal region's proven coverage is 1 - 2 alpha (0.80 here) minus
+a small term, not 0.90.
 
 ## 5. Reproduce
 
