@@ -767,9 +767,11 @@ def _cnn_gaussian(ctx: _Ctx2) -> _Fitted:
     d = ctx.data.d
     head = _CholeskyHead(d)
 
+    # Float64 densities: the masked density re-factorises L L^T, which fails in float32
+    # once the predicted correlations approach +-1 (seen on camels_mtot).
     def loss(h: Tensor, y: Tensor, mask: Tensor) -> Tensor:
         mean, tril = head(h)
-        return -GaussianJoint(mean, tril).log_prob(y, mask).mean()
+        return -GaussianJoint(mean.double(), tril.double()).log_prob(y.double(), mask).mean()
 
     row = _CnnRow(ctx, head, loss)
     info = row.fit()
@@ -777,7 +779,7 @@ def _cnn_gaussian(ctx: _Ctx2) -> _Fitted:
 
     def make(part: str, rows: np.ndarray | None) -> JointPredictive:
         with torch.no_grad():
-            mean, tril = head(row.context(part, rows))
+            mean, tril = (t.double() for t in head(row.context(part, rows)))
         pred = as_joint(mvn, (mean, tril @ tril.mT))
         if not isinstance(pred, GaussianJoint):
             raise TypeError(f"as_joint(MultivariateGaussianLoss) gave {type(pred).__name__}")

@@ -47,24 +47,36 @@ md5_ok() { # <file> <md5>
   [ -s "$1" ] && [ "$(md5sum "$1" | cut -d' ' -f1)" = "$2" ]
 }
 
-fetch() { # <url> <dest> <md5 or -> : resumable download, verified before it is kept
-  local url="$1" dest="$2" md5="$3" attempt
+fetch() { # <url> <dest> <md5 or -> [size]: resumable download, verified before it is kept
+  # curl's own --retry restarts a broken transfer from zero (seen on Zenodo at ~3 GB);
+  # this loop resumes with -C - from the bytes already written instead.
+  local url="$1" dest="$2" md5="$3" size="${4:-}" tries=0 have
   if [ "$md5" != "-" ] && md5_ok "$dest" "$md5"; then log "present: $dest"; return 0; fi
   if [ "$md5" = "-" ] && [ -s "$dest" ]; then log "present: $dest"; return 0; fi
-  for attempt in 1 2 3 4 5; do
-    log "fetch $(basename "$dest") (attempt $attempt)"
-    curl -fL --retry 10 --retry-delay 30 --retry-all-errors -C - -sS -o "$dest.part" "$url"
-    if [ "$md5" = "-" ] || md5_ok "$dest.part" "$md5"; then
-      mv -f "$dest.part" "$dest"
-      log "ok: $(basename "$dest") ($(stat -c %s "$dest") bytes)"
-      return 0
+  log "fetch $(basename "$dest")"
+  while [ "$tries" -lt "${FETCH_TRIES:-400}" ]; do
+    tries=$((tries + 1))
+    have=$(stat -c %s "$dest.part" 2>/dev/null || echo 0)
+    [ -n "$size" ] && [ "$have" -ge "$size" ] && break
+    if curl -fL -sS -C - --connect-timeout 60 --speed-time 120 --speed-limit 20000 \
+      -o "$dest.part" "$url"; then
+      [ -z "$size" ] && break
+      [ "$(stat -c %s "$dest.part")" -ge "$size" ] && break
     fi
-    log "checksum mismatch on $(basename "$dest"); restarting from zero"
-    rm -f "$dest.part"
-    sleep 60
+    log "$(basename "$dest"): transfer broke at $(stat -c %s "$dest.part" 2>/dev/null || echo 0) bytes; resuming in 30s"
+    sleep 30
   done
-  log "FAILED: $(basename "$dest")"
-  return 1
+  if [ -n "$size" ] && [ "$(stat -c %s "$dest.part" 2>/dev/null || echo 0)" != "$size" ]; then
+    log "FAILED: $(basename "$dest") has $(stat -c %s "$dest.part" 2>/dev/null) of $size bytes"
+    return 1
+  fi
+  if [ "$md5" != "-" ] && ! md5_ok "$dest.part" "$md5"; then
+    log "FAILED: checksum mismatch on $(basename "$dest") (partial file removed)"
+    rm -f "$dest.part"
+    return 1
+  fi
+  mv -f "$dest.part" "$dest"
+  log "ok: $(basename "$dest") ($(stat -c %s "$dest") bytes)"
 }
 
 stage_camels() {
@@ -99,11 +111,11 @@ PY
 
 stage_gz_decals() {
   local d="$STAGED/gz_decals" rc=0
-  fetch "$ZEN_GZ/schema.md/content" "$d/schema.md" d23668017178201416730e6e7c0e768d || rc=1
+  fetch "$ZEN_GZ/schema.md/content" "$d/schema.md" d23668017178201416730e6e7c0e768d 4803 || rc=1
   fetch "$ZEN_GZ/gz_decals_volunteers_5.parquet/content" "$d/gz_decals_volunteers_5.parquet" \
-    364d0b598b7d2958553350c5ce0ffc14 || rc=1
+    364d0b598b7d2958553350c5ce0ffc14 40528939 || rc=1
   fetch "$ZEN_GZ/gz_decals_dr5_png_part1.zip/content" "$d/gz_decals_dr5_png_part1.zip" \
-    f80e2a847cc7b1b3b6015e5214e368da || rc=1
+    f80e2a847cc7b1b3b6015e5214e368da 27789905885 || rc=1
   [ $rc = 0 ] || return 1
   if [ -s "$d/images_128.npy" ] && [ -s "$d/catalog_128.parquet" ]; then
     [ -s "$d/catalog_128.csv" ] || $PY -c "import sys, pandas as pd; pd.read_parquet(sys.argv[1]).to_csv(sys.argv[2], index=False)" \
@@ -163,16 +175,16 @@ PY
 
 stage_galaxiesml() {
   local d="$STAGED/galaxiesml" rc=0 f
-  fetch "$ZEN_GML/README.md/content" "$d/README.md" 114821b099a42b98cecb5d9a93e55d07 || rc=1
-  while read -r f m; do
-    fetch "$ZEN_GML/$f/content" "$d/$f" "$m" || rc=1
+  fetch "$ZEN_GML/README.md/content" "$d/README.md" 114821b099a42b98cecb5d9a93e55d07 11989 || rc=1
+  while read -r f m n; do
+    fetch "$ZEN_GML/$f/content" "$d/$f" "$m" "$n" || rc=1
   done <<'EOF'
-5x127x127_training_with_morphology.csv 68fb00706478c4488000deb2862d3f04
-5x127x127_validation_with_morphology.csv 65e3db7005e153ad8653da81ae96a1f9
-5x127x127_testing_with_morphology.csv 7f917c8b805483dffad5f4c16b93e2e3
-5x64x64_testing_with_morphology.hdf5 a63d80990a9cfacde1fbb9562c6830c9
-5x64x64_validation_with_morphology.hdf5 95154a37d2b1ea4a51182ec8ef4e5a19
-5x64x64_training_with_morphology.hdf5 866a5494adefc700b637785b69917bd7
+5x127x127_training_with_morphology.csv 68fb00706478c4488000deb2862d3f04 133918870
+5x127x127_validation_with_morphology.csv 65e3db7005e153ad8653da81ae96a1f9 26791204
+5x127x127_testing_with_morphology.csv 7f917c8b805483dffad5f4c16b93e2e3 26783895
+5x64x64_testing_with_morphology.hdf5 a63d80990a9cfacde1fbb9562c6830c9 3385955482
+5x64x64_validation_with_morphology.hdf5 95154a37d2b1ea4a51182ec8ef4e5a19 3385955482
+5x64x64_training_with_morphology.hdf5 866a5494adefc700b637785b69917bd7 16929883345
 EOF
   [ $rc = 0 ] || return 1
   $PY - "$d" <<'PY' || return 1
