@@ -237,7 +237,6 @@ ALLOWLIST: dict[str, str] = {
     "ConformalScore": _BASE,
     "Marginals": _BASE,
     "JointRegion": "region returned by JointConformal.region / JointRegressor.region (covered); coverage and log-volume scored in joint_regression",
-    "FlowJoint": "predictive returned by FlowDependence and the flow head of JointRegressor (ladder_FlowDependence, tr_JointRegressor_flow rows)",
     "MixtureJoint": "stacked predictive returned by JointRegressor(method='auto') (tr_JointRegressor_auto row)",
     "ProjectedJoint": "draws-only result of JointPredictive.marginal on heads without exact marginals (nuisance-design _interest columns)",
     "TemplateJoint": "predictive returned by SchaakeShuffle.predictive (ladder_SchaakeShuffle row)",

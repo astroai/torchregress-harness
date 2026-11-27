@@ -37,6 +37,7 @@ GROUPS: dict[str, tuple[str, ...]] = {
         "image_conformal",
         "image_density_parity",
         "image_ensembles_uq",
+        "image_joint",
         "image_robust",
         "keypoint_regression",
         "photoz_imaging",
@@ -62,8 +63,10 @@ _NOT_STAGED = (
 BIG_DATASETS = frozenset(
     {"tlc_fare", "folktables_eiv", "folktables_all", "synthetic_multitarget_big", "multisurvey_big"}
 )
+# In-suite synthetic sets for the tests and smoke runs only (no benchmark value).
+_SMOKE_ONLY = ("image_joint_toy",)
 EXCLUDED_DATASETS = frozenset(
-    {"imdb_wiki", "imdb_wiki_fullres", "nyu_depth_v2_fullres", *_NOT_STAGED}
+    {"imdb_wiki", "imdb_wiki_fullres", "nyu_depth_v2_fullres", *_NOT_STAGED, *_SMOKE_ONLY}
 )
 
 

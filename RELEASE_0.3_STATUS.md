@@ -336,7 +336,7 @@ scripts/canfar_launch_release.sh report             # after all groups finish
 | tabular_big | 6 | 3 | 8 cores, 128 GB, 1 GPU |
 | sbi | 5 | 5 | 8 cores, 32 GB |
 | fm (foundation models) | 14 | 2 | 8 cores, 64 GB, 1 GPU |
-| image | 31 | 6 | 8 cores, 64 GB, 1 GPU |
+| image | 34 | 6 | 8 cores, 64 GB, 1 GPU |
 
 Counts as of 2026-11-26 (`tools/release_jobs.py`; `tests/test_release_jobs.py` pins them).
 

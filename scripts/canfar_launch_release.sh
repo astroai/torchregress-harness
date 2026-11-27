@@ -4,6 +4,7 @@
 #   scripts/canfar_launch_release.sh launch   # submit all job groups
 #   scripts/canfar_launch_release.sh status   # canfar ps for this run
 #   scripts/canfar_launch_release.sh stage    # one-off: stage slow datasets (Folktables ACS) on /arc
+#   scripts/canfar_launch_release.sh stage_images  # one-off: stage the image_joint sets (CAMELS, GZ, GalaxiesML)
 #   scripts/canfar_launch_release.sh report   # gates + summaries once groups finish
 #   scripts/canfar_launch_release.sh pull     # artifacts off /arc -> .sessions/<RUN_TAG>.tgz
 #   scripts/canfar_launch_release.sh logs     # events + log tail of each group -> release_logs.txt
@@ -35,7 +36,8 @@ set -euo pipefail
 IMAGE="${IMAGE:-astroai/base:latest}"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 LIB_DIR="${LIB_DIR:-$HERE/../torchregress}"
-STATE="$HERE/.release_run"
+# RELEASE_STATE: a second run launched from this checkout keeps its own state file.
+STATE="${RELEASE_STATE:-$HERE/.release_run}"
 SEEDS="${SEEDS:-0,1,2}"  # comma-separated: env values must not contain spaces
 EPOCHS="${EPOCHS:-60}"
 
@@ -416,6 +418,21 @@ PY
     echo "$out" | redact
     echo "stage -> /arc/projects/astroai/torchregress/harness/datasets/staged/stage.log"
     ;;
+  stage_images)
+    # One-off: the real-image sets of suites/image/image_joint.py (scripts/skaha_stage_image_joint.sh).
+    HARNESS_REF=$(pushed_sha "$HERE" "${HARNESS_BRANCH:-main}")
+    LIB_REF=$(pushed_sha "$LIB_DIR" "${LIB_BRANCH:-main}")
+    RUN_TAG="stageimg_$(date +%Y%m%d_%H%M)"
+    ship_release_src
+    set_env_args
+    # STAGE_WHAT=camels,gz_decals,galaxiesml (default: all three).
+    [ -n "${STAGE_WHAT:-}" ] && ENV_ARGS+=(-e "STAGE_WHAT=$STAGE_WHAT")
+    out=$(canfar create headless "$IMAGE" ${DRY[@]+"${DRY[@]}"} --name "trr-stageimg-$(name_tag)" \
+      --cpu 4 --memory 16 ${ENV_ARGS[@]+"${ENV_ARGS[@]}"} -- python3 -c "$(bootstrap scripts/skaha_stage_image_joint.sh)" 2>&1) \
+      || { echo "$out" | redact; die "stage_images: canfar create failed"; }
+    echo "$out" | redact
+    echo "stage_images -> /arc/projects/astroai/torchregress/harness/datasets/staged/stage_image_joint.log"
+    ;;
   *)
-    sed -n '2,24p' "$0"; exit 1 ;;
+    sed -n '2,25p' "$0"; exit 1 ;;
 esac

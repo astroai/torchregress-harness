@@ -108,6 +108,16 @@ class SplitMetadata(TypedDict, total=False):
     pot0_test: np.ndarray
     pot1_test: np.ndarray
     ate_true: float
+    # Joint multi-target image sets (suites/image/image_joint.py): a published
+    # validation split, simulation ids for group-wise splits, target names, the
+    # targets of interest and the channels fed to a 3-channel pretrained backbone.
+    X_val: np.ndarray
+    y_val: np.ndarray
+    groups_train: np.ndarray
+    groups_test: np.ndarray
+    _target_names: list[str]
+    _interest: list[int]
+    _backbone_channels: list[int]
 
 
 class SplitsDict(SplitArrays, SplitMetadata):
@@ -899,6 +909,318 @@ def _load_galaxiesml_cutouts(
         "y_test": y_test.astype(np.float32),
         "sigma_image_train": sig_tr,
         "sigma_image_test": sig_te,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Joint multi-target image sets (suites/image/image_joint.py)
+# ---------------------------------------------------------------------------
+# Staged once on /arc by scripts/skaha_stage_image_joint.sh. These loaders have no
+# synthetic fallback: a missing or incomplete staged copy raises whatever
+# TORCHREGRESS_HARNESS_STRICT_DATA says, so a run can only benchmark the real data.
+
+CAMELS_MAPS = "Maps_Mtot_IllustrisTNG_LH_z=0.00.npy"
+CAMELS_PARAMS = "params_LH_IllustrisTNG.txt"
+CAMELS_MAPS_PER_SIM = 15
+CAMELS_TARGETS = [
+    "Omega_m",
+    "sigma_8",
+    "log10_A_SN1",
+    "log10_A_AGN1",
+    "log10_A_SN2",
+    "log10_A_AGN2",
+]
+GZ_TARGETS = [
+    "smooth-or-featured_smooth",
+    "disk-edge-on_yes",
+    "has-spiral-arms_yes",
+    "bar_strong",
+    "bar_weak",
+    "how-rounded_round",
+    "how-rounded_in-between",
+    "merging_none",
+]
+GZ_MIN_VOTES = 20  # smooth-or-featured votes for a galaxy to enter the set
+GZ_MIN_QUESTION_VOTES = 10  # votes on a question for its fractions to count as observed
+GML_TARGETS = [
+    "specz_redshift",
+    "i_cmodel_mag",
+    "log10_i_half_light_radius",
+    "i_sersic_index",
+    "i_ellipticity",
+]
+GML_SPLITS = ("training", "validation", "testing")
+
+
+def _staged_dataset_dir(dirname: str, required: tuple[str, ...], env: str) -> Path:
+    """The first staged root holding every ``required`` file, else ``FileNotFoundError``."""
+    roots, _ = _staged_roots(os.environ.get(env, ""), dirname)
+    for root in roots:
+        if all((root / name).is_file() for name in required):
+            return root
+    raise FileNotFoundError(
+        f"{dirname}: {list(required)} not found under {[str(r) for r in roots]}; "
+        "stage it with scripts/skaha_stage_image_joint.sh (no synthetic fallback)"
+    )
+
+
+def _load_camels_mtot(
+    n_sims: int = 1000,
+    test_sims: int = 100,
+    seed: int = 42,
+    img_size: int = 256,
+    n_samples: int | None = None,
+) -> SplitsDict:
+    """CAMELS Multifield Dataset, IllustrisTNG LH set, total-mass maps at z = 0.
+
+    Villaescusa-Navarro et al. 2022 (ApJS 259, 61; arXiv 2109.10915): 1000
+    simulations with 15 maps each (256 x 256, 25 Mpc/h, 5 slices along each
+    axis). Targets: Omega_m, sigma_8 (the targets of interest) and the four
+    astrophysical feedback parameters, taken in log10 since they are drawn
+    log-uniformly (nuisance targets). The split is by simulation: ``test_sims``
+    simulations (all their maps) form the test set, chosen with ``seed``;
+    ``groups_train`` carries the simulation id of every training map so the
+    suite can carve its recalibration and calibration splits by simulation too.
+    Images are log10(Mtot), standardised with the training mean and standard
+    deviation; ``img_size`` < 256 averages the log map over blocks.
+    ``n_samples`` (maps, as ``run_all --smoke`` passes it) caps the simulations.
+    """
+    if n_samples is not None:
+        n_sims = min(n_sims, max(5, int(n_samples) // CAMELS_MAPS_PER_SIM))
+    root = _staged_dataset_dir("camels_cmd", (CAMELS_MAPS, CAMELS_PARAMS), "CAMELS_CMD_ROOT")
+    maps = np.load(root / CAMELS_MAPS, mmap_mode="r")
+    params = np.loadtxt(root / CAMELS_PARAMS, dtype=np.float64, ndmin=2)
+    n_total = params.shape[0]
+    if params.shape[1] != 6 or maps.shape[0] != n_total * CAMELS_MAPS_PER_SIM:
+        raise ValueError(
+            f"camels_mtot: {maps.shape[0]} maps for {n_total} simulations x "
+            f"{params.shape[1]} parameters (expected 15 maps per simulation, 6 parameters)"
+        )
+    if maps.shape[1] % img_size:
+        raise ValueError(f"camels_mtot: img_size {img_size} does not divide {maps.shape[1]}")
+    rng = np.random.default_rng(seed)
+    sims = rng.permutation(n_total)[: min(int(n_sims), n_total)]
+    n_test = min(int(test_sims), max(1, len(sims) // 5))
+    factor = maps.shape[1] // img_size
+
+    def take(chosen: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        chosen = np.sort(chosen)
+        idx = (chosen[:, None] * CAMELS_MAPS_PER_SIM + np.arange(CAMELS_MAPS_PER_SIM)).reshape(-1)
+        x = np.empty((len(idx), 1, img_size, img_size), dtype=np.float32)
+        for start in range(0, len(idx), 500):
+            block = np.log10(np.asarray(maps[idx[start : start + 500]], dtype=np.float32))
+            if factor > 1:
+                n = block.shape[0]
+                block = block.reshape(n, img_size, factor, img_size, factor).mean(axis=(2, 4))
+            x[start : start + 500, 0] = block
+        y = params[np.repeat(chosen, CAMELS_MAPS_PER_SIM)].copy()
+        y[:, 2:] = np.log10(y[:, 2:])
+        return x, y.astype(np.float32), np.repeat(chosen, CAMELS_MAPS_PER_SIM)
+
+    X_train, y_train, g_train = take(sims[n_test:])
+    X_test, y_test, g_test = take(sims[:n_test])
+    if not (np.isfinite(X_train).all() and np.isfinite(X_test).all()):
+        raise ValueError("camels_mtot: non-positive total mass in a map")
+    mu, sd = float(X_train.mean()), float(X_train.std())
+    X_train = (X_train - mu) / sd
+    X_test = (X_test - mu) / sd
+    return {
+        "X_train": X_train,
+        "X_test": X_test,
+        "y_train": y_train,
+        "y_test": y_test,
+        "groups_train": g_train,
+        "groups_test": g_test,
+        "_target_names": list(CAMELS_TARGETS),
+        "_interest": [0, 1],
+        "_backbone_channels": [0, 0, 0],
+        "_multi_output": True,
+        "_skip_y_standardization": True,
+        "_image_data": True,
+        "_image_size": img_size,
+        "_n_channels": 1,
+        "_source_url": (
+            "CAMELS Multifield Dataset (Villaescusa-Navarro et al. 2022, arXiv 2109.10915): "
+            f"IllustrisTNG LH {CAMELS_MAPS}, {CAMELS_PARAMS}; no explicit data licence "
+            "(MIT on the software), cite the paper"
+        ),
+    }
+
+
+def _load_gz_decals5(
+    n_samples: int | None = None,
+    test_size: float = 0.15,
+    seed: int = 42,
+) -> SplitsDict:
+    """Galaxy Zoo DECaLS GZD-5 volunteer vote fractions, images of Zenodo part 1.
+
+    Walmsley et al. 2022 (MNRAS 509, 3966), Zenodo 10.5281/zenodo.4573248,
+    CC-BY-4.0. The staged copy holds the part-1 galaxies of the GZD-5
+    catalogue (``images_128.npy``: 424 px PNGs resampled to 128 px, uint8 RGB;
+    ``catalog_128.csv``: the catalogue rows in the same order).
+    Kept: galaxies with at least ``GZ_MIN_VOTES`` smooth-or-featured votes and
+    no ``wrong_size_warning``. Targets are eight vote fractions (one answer per
+    question dropped where the fractions of a question sum to one); a fraction
+    is missing (``NaN``) when its question got fewer than
+    ``GZ_MIN_QUESTION_VOTES`` votes, which the decision tree makes common
+    (questions are only asked after some answers). Images stay uint8.
+    """
+    import pandas as pd
+
+    # CSV, not parquet: the harness environment has no parquet engine.
+    root = _staged_dataset_dir("gz_decals", ("images_128.npy", "catalog_128.csv"), "GZ_DECALS_ROOT")
+    cat = pd.read_csv(root / "catalog_128.csv")
+    images = np.load(root / "images_128.npy", mmap_mode="r")
+    if images.shape[0] != len(cat):
+        raise ValueError(f"gz_decals5: {images.shape[0]} images for {len(cat)} catalogue rows")
+    warn = cat["wrong_size_warning"].astype(str).str.lower().isin(("true", "1", "1.0")).to_numpy()
+    votes = cat["smooth-or-featured_total-votes"].to_numpy()
+    idx = np.flatnonzero((votes >= GZ_MIN_VOTES) & ~warn)
+    rng = np.random.default_rng(seed)
+    if n_samples is not None and n_samples < len(idx):
+        idx = np.sort(rng.choice(idx, int(n_samples), replace=False))
+    sub = cat.iloc[idx]
+    cols = []
+    for target in GZ_TARGETS:
+        question = target.rsplit("_", 1)[0]
+        asked = sub[f"{question}_total-votes"].to_numpy() >= GZ_MIN_QUESTION_VOTES
+        cols.append(np.where(asked, sub[f"{target}_fraction"].to_numpy(dtype=np.float64), np.nan))
+    y = np.stack(cols, axis=1).astype(np.float32)
+    X = np.asarray(images[idx])
+    perm = rng.permutation(len(idx))
+    n_test = max(1, int(round(test_size * len(idx))))
+    te, tr = perm[:n_test], perm[n_test:]
+    return {
+        "X_train": X[tr],
+        "X_test": X[te],
+        "y_train": y[tr],
+        "y_test": y[te],
+        "_target_names": list(GZ_TARGETS),
+        "_interest": [],
+        "_backbone_channels": [0, 1, 2],
+        "_multi_output": True,
+        "_skip_y_standardization": True,
+        "_image_data": True,
+        "_image_size": int(X.shape[-1]),
+        "_n_channels": 3,
+        "_source_url": (
+            "Galaxy Zoo DECaLS GZD-5 (Walmsley et al. 2022), Zenodo 10.5281/zenodo.4573248 "
+            "(CC-BY-4.0): gz_decals_volunteers_5.parquet + gz_decals_dr5_png_part1.zip"
+        ),
+    }
+
+
+def _h5_dataset(f: Any, name: str) -> Any:
+    """``f[name]``; some GalaxiesML copies quote their keys (``"'specz_redshift'"``)."""
+    for key in (name, f"'{name}'"):
+        if key in f:
+            return f[key]
+    raise KeyError(f"{name!r} not in {sorted(f.keys())[:20]}")
+
+
+def _load_galaxiesml_joint(
+    n_train: int = 40000,
+    n_val: int = 4000,
+    n_test: int = 4000,
+    seed: int = 42,
+    block: int = 256,
+    n_samples: int | None = None,
+) -> SplitsDict:
+    """GalaxiesML (Do et al. 2024, arXiv 2410.00271), 5-band 64 px HSC cutouts, joint targets.
+
+    Zenodo 10.5281/zenodo.13878122 (v6.1), CC-BY-4.0. Published training,
+    validation and testing splits; each is subsampled to ``n_*`` rows in random
+    contiguous blocks of ``block`` rows (fancy indexing of scattered rows is
+    slow on network storage). Targets: spectroscopic redshift (the target of
+    interest), i-band cmodel magnitude, log10 half-light radius, Sersic index
+    and ellipticity (Source Extractor on the i band; the three structural
+    entries are missing where the fit failed, recorded as zeros upstream).
+    Images: arcsinh(flux / 3 sigma_b) per band, sigma_b the median sky noise of
+    the band (MAD of the outer 8 px frame of the training images), then
+    standardised per band with training statistics. ``n_samples`` (as
+    ``run_all --smoke`` passes it) caps every split.
+    """
+    import h5py
+
+    if n_samples is not None:
+        n_train, n_val, n_test = (min(n, int(n_samples)) for n in (n_train, n_val, n_test))
+
+    files = tuple(f"5x64x64_{split}_with_morphology.hdf5" for split in GML_SPLITS)
+    root = _staged_dataset_dir("galaxiesml", files, "GALAXIESML_ROOT")
+    rng = np.random.default_rng(seed)
+    columns = ("specz_redshift", "i_cmodel_mag", "i_half_light_radius", "i_sersic_index")
+
+    def read(path: Path, n: int) -> tuple[np.ndarray, np.ndarray]:
+        with h5py.File(path, "r") as f:
+            img = _h5_dataset(f, "image")
+            total = int(img.shape[0])
+            starts = np.sort(rng.permutation(max(1, total // block))[: -(-int(n) // block)] * block)
+            X = np.concatenate([np.asarray(img[s : s + block]) for s in starts])[:n]
+            cols = {}
+            for c in (*columns, "i_ellipticity"):
+                col = _h5_dataset(f, c)
+                cols[c] = np.concatenate([np.asarray(col[s : s + block]) for s in starts])[:n]
+        if X.ndim != 4 or 5 not in (X.shape[1], X.shape[-1]):
+            raise ValueError(f"galaxiesml_joint: unexpected image shape {X.shape}")
+        if X.shape[1] != 5:
+            X = np.moveaxis(X, -1, 1)
+        hlr = cols["i_half_light_radius"].astype(np.float64)
+        failed = ~(hlr > 0)
+        y = np.stack(
+            [
+                cols["specz_redshift"].astype(np.float64),
+                cols["i_cmodel_mag"].astype(np.float64),
+                np.where(failed, np.nan, np.log10(np.where(failed, 1.0, hlr))),
+                np.where(failed, np.nan, cols["i_sersic_index"].astype(np.float64)),
+                np.where(failed, np.nan, cols["i_ellipticity"].astype(np.float64)),
+            ],
+            axis=1,
+        )
+        return np.ascontiguousarray(X, dtype=np.float32), y.astype(np.float32)
+
+    X_train, y_train = read(root / files[0], n_train)
+    X_val, y_val = read(root / files[1], n_val)
+    X_test, y_test = read(root / files[2], n_test)
+    edge = np.r_[0:8, -8:0]
+    frame = np.concatenate(
+        [
+            X_train[:, :, edge, :].reshape(len(X_train), 5, -1),
+            X_train[:, :, :, edge].reshape(len(X_train), 5, -1),
+        ],
+        axis=2,
+    )
+    mad = np.median(np.abs(frame - np.median(frame, axis=2, keepdims=True)), axis=2)
+    sky = (1.4826 * np.median(mad, axis=0)).reshape(1, 5, 1, 1)
+    sky[sky <= 0] = 1.0
+
+    def stretch(x: np.ndarray) -> np.ndarray:
+        return np.arcsinh(x / (3.0 * sky)).astype(np.float32)
+
+    X_train, X_val, X_test = stretch(X_train), stretch(X_val), stretch(X_test)
+    mu = X_train.mean(axis=(0, 2, 3), keepdims=True)
+    sd = X_train.std(axis=(0, 2, 3), keepdims=True) + 1e-6
+    for part in (X_train, X_val, X_test):
+        part -= mu
+        part /= sd
+    return {
+        "X_train": X_train,
+        "X_val": X_val,
+        "X_test": X_test,
+        "y_train": y_train,
+        "y_val": y_val,
+        "y_test": y_test,
+        "_target_names": list(GML_TARGETS),
+        "_interest": [0],
+        "_backbone_channels": [2, 1, 0],
+        "_multi_output": True,
+        "_skip_y_standardization": True,
+        "_image_data": True,
+        "_image_size": 64,
+        "_n_channels": 5,
+        "_source_url": (
+            "GalaxiesML v6.1 (Do et al. 2024), Zenodo 10.5281/zenodo.13878122 (CC-BY-4.0): "
+            "5x64x64_{training,validation,testing}_with_morphology.hdf5"
+        ),
     }
 
 
@@ -6167,6 +6489,41 @@ DATASET_REGISTRY: dict[str, DatasetInfo] = {
             "coadds + spec-z. Real image photo-z benchmark."
         ),
         loader=_registry_loader(_load_galaxiesml_cutouts, n_samples=4000),
+    ),
+    "camels_mtot": DatasetInfo(
+        name="camels_mtot",
+        category="image",
+        n_features=-1,
+        n_samples=15000,
+        description=(
+            "CAMELS Multifield IllustrisTNG LH total-mass maps (256 px, 1000 simulations x 15 "
+            "maps): Omega_m, sigma_8 of interest + 4 log feedback parameters as nuisance. "
+            "Staged on /arc; no synthetic fallback."
+        ),
+        loader=_registry_loader(_load_camels_mtot),
+    ),
+    "gz_decals5": DatasetInfo(
+        name="gz_decals5",
+        category="image",
+        n_features=-1,
+        n_samples=0,
+        description=(
+            "Galaxy Zoo DECaLS GZD-5 vote fractions (8 targets, missing where the question "
+            "was not asked) on the Zenodo part-1 images at 128 px. Staged on /arc; no "
+            "synthetic fallback."
+        ),
+        loader=_registry_loader(_load_gz_decals5),
+    ),
+    "galaxiesml_joint": DatasetInfo(
+        name="galaxiesml_joint",
+        category="image",
+        n_features=-1,
+        n_samples=286401,
+        description=(
+            "GalaxiesML 5-band 64 px HSC cutouts: spec-z of interest + i-band magnitude, "
+            "size, Sersic index, ellipticity. Staged on /arc; no synthetic fallback."
+        ),
+        loader=_registry_loader(_load_galaxiesml_joint),
     ),
     "synthetic_ordinal": DatasetInfo(
         name="synthetic_ordinal",

@@ -12,6 +12,7 @@ from suites.image.depth_estimation import DepthEstimationSuite
 from suites.image.image_calibration import ImageCalibrationSuite
 from suites.image.image_conformal import ImageConformalSuite
 from suites.image.image_ensembles_uq import ImageEnsemblesUQSuite
+from suites.image.image_joint import ImageJointSuite
 from suites.image.image_robust import ImageRobustSuite
 from suites.image.keypoint_regression import KeypointRegressionSuite
 
@@ -83,6 +84,7 @@ ALL_SUITES = [
     ImageEnsemblesUQSuite,
     ImageRobustSuite,
     ImageCalibrationSuite,
+    ImageJointSuite,
 ]
 
 

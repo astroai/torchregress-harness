@@ -1,6 +1,6 @@
 {
   "torchregress_version": "0.3.0",
-  "torchregress_commit": "3c11d77",
+  "torchregress_commit": "6dcd066",
   "modules": {
     "losses": {
       "AFTLoss": {
@@ -422,6 +422,7 @@
           "freia_parity",
           "image_calibration",
           "image_conformal",
+          "image_joint",
           "joint_regression",
           "keypoint_regression",
           "known_covariance",
@@ -441,6 +442,7 @@
       },
       "GaussianWassersteinBoundLoss": {
         "suites": [
+          "image_joint",
           "joint_regression",
           "multivariate_intervals"
         ],
@@ -522,6 +524,7 @@
       },
       "LevelSetConformalPredictor": {
         "suites": [
+          "image_joint",
           "joint_regression",
           "multivariate_intervals"
         ],
@@ -571,6 +574,7 @@
       },
       "LowRankGaussianLoss": {
         "suites": [
+          "image_joint",
           "joint_regression",
           "keypoint_regression",
           "multivariate_intervals"
@@ -606,6 +610,7 @@
           "fm_uq_scenarios",
           "foundation_model",
           "image_density_parity",
+          "image_joint",
           "joint_regression",
           "likelihoods",
           "multivariate_intervals",
@@ -642,6 +647,7 @@
           "fm_multitarget",
           "fm_uq_scenarios",
           "image_conformal",
+          "image_joint",
           "joint_regression",
           "multivariate_intervals",
           "photoz_imaging",
@@ -656,6 +662,7 @@
       },
       "MultiTargetConformal": {
         "suites": [
+          "image_joint",
           "joint_regression",
           "multivariate_intervals"
         ],
@@ -664,6 +671,7 @@
       },
       "MultivariateGaussianLoss": {
         "suites": [
+          "image_joint",
           "joint_regression",
           "keypoint_regression",
           "multivariate_intervals"
@@ -673,6 +681,7 @@
       },
       "MultivariateScoreConformal": {
         "suites": [
+          "image_joint",
           "joint_regression",
           "multivariate_intervals"
         ],
@@ -737,6 +746,7 @@
           "fm_multitarget",
           "freia_parity",
           "image_density_parity",
+          "image_joint",
           "joint_regression",
           "keypoint_regression",
           "likelihood_inference",
@@ -909,6 +919,7 @@
       "SLSConformal": {
         "suites": [
           "distributional_bins",
+          "image_joint",
           "joint_regression",
           "multivariate_intervals"
         ],
@@ -919,6 +930,7 @@
         "suites": [
           "age_regression",
           "distributional_bins",
+          "image_joint",
           "joint_regression",
           "multivariate_intervals",
           "photoz_imaging"
@@ -1057,6 +1069,7 @@
       },
       "WaldoConformal": {
         "suites": [
+          "image_joint",
           "joint_regression",
           "multivariate_intervals"
         ],
@@ -1179,6 +1192,7 @@
       "build_ratio_classifier": {
         "suites": [
           "distributional_bins",
+          "image_joint",
           "joint_regression",
           "likelihood_inference",
           "likelihood_ratio",
@@ -1221,6 +1235,7 @@
           "fm_multitarget",
           "freia_parity",
           "image_density_parity",
+          "image_joint",
           "joint_regression",
           "keypoint_regression",
           "likelihood_inference",
@@ -1352,6 +1367,7 @@
       "recommended_tail_bound": {
         "suites": [
           "distributional_bins",
+          "image_joint",
           "joint_regression",
           "multivariate_intervals",
           "sbi_parity"
@@ -1431,6 +1447,7 @@
       },
       "waldo_statistic": {
         "suites": [
+          "image_joint",
           "joint_regression",
           "multivariate_intervals",
           "sbi_parity"
@@ -1452,6 +1469,7 @@
       },
       "EnergyScore": {
         "suites": [
+          "image_joint",
           "joint_regression",
           "multivariate_intervals"
         ],
@@ -1595,6 +1613,7 @@
       },
       "VariogramScore": {
         "suites": [
+          "image_joint",
           "joint_regression",
           "multivariate_intervals"
         ],
@@ -1667,6 +1686,7 @@
       },
       "crps_gaussian": {
         "suites": [
+          "image_joint",
           "joint_regression",
           "multivariate_intervals",
           "photoz_imaging"
@@ -1681,6 +1701,7 @@
       },
       "dss_score": {
         "suites": [
+          "image_joint",
           "joint_regression",
           "multivariate_intervals",
           "photoz_imaging"
@@ -1690,6 +1711,7 @@
       },
       "energy_score": {
         "suites": [
+          "image_joint",
           "joint_regression",
           "multivariate_intervals",
           "noise_aware_density"
@@ -1748,6 +1770,7 @@
           "fm_multitarget",
           "fm_uq_scenarios",
           "foundation_model",
+          "image_joint",
           "joint_regression",
           "keypoint_regression",
           "likelihoods",
@@ -1803,6 +1826,7 @@
       },
       "kolmogorov_smirnov_uniform_statistic": {
         "suites": [
+          "image_joint",
           "joint_regression",
           "likelihoods",
           "multivariate_intervals"
@@ -1844,6 +1868,7 @@
       },
       "model_hpd_level": {
         "suites": [
+          "image_joint",
           "joint_regression",
           "multivariate_intervals"
         ],
@@ -1910,6 +1935,7 @@
         "suites": [
           "distributional_bins",
           "engression_parity",
+          "image_joint",
           "joint_regression",
           "multivariate_intervals"
         ],
@@ -1982,6 +2008,7 @@
       },
       "sample_hpd_coverage": {
         "suites": [
+          "image_joint",
           "joint_regression",
           "multivariate_intervals"
         ],
@@ -1990,6 +2017,7 @@
       },
       "sample_hpd_level": {
         "suites": [
+          "image_joint",
           "joint_regression",
           "multivariate_intervals"
         ],
@@ -2048,6 +2076,7 @@
       },
       "task_agnostic_correlations": {
         "suites": [
+          "image_joint",
           "joint_regression",
           "multivariate_intervals"
         ],
@@ -2085,6 +2114,7 @@
       },
       "variogram_score": {
         "suites": [
+          "image_joint",
           "joint_regression",
           "multivariate_intervals",
           "noise_aware_density"
@@ -2205,6 +2235,7 @@
           "image_conformal",
           "image_density_parity",
           "image_ensembles_uq",
+          "image_joint",
           "image_robust",
           "joint_regression",
           "keypoint_regression",
@@ -2301,6 +2332,7 @@
       },
       "DensityEnsemble": {
         "suites": [
+          "image_joint",
           "joint_regression",
           "multivariate_intervals"
         ],
@@ -2337,6 +2369,7 @@
       "HeteroscedasticEnsembleModel": {
         "suites": [
           "ensembles",
+          "image_joint",
           "joint_regression",
           "multivariate_intervals"
         ],
@@ -2563,6 +2596,7 @@
       },
       "NeighborhoodCovariancePseudoLabeler": {
         "suites": [
+          "image_joint",
           "joint_regression",
           "multivariate_intervals"
         ],
@@ -2597,6 +2631,7 @@
       },
       "TaylorInducedCovarianceHead": {
         "suites": [
+          "image_joint",
           "joint_regression",
           "multivariate_intervals"
         ],
@@ -3020,6 +3055,7 @@
       },
       "effective_sample_size": {
         "suites": [
+          "image_joint",
           "joint_regression",
           "likelihood_ratio",
           "marginal_ratio",
@@ -3316,6 +3352,7 @@
         "suites": [
           "fm_multitarget",
           "image_density_parity",
+          "image_joint",
           "joint_regression",
           "noise_aware_density"
         ],
@@ -3326,6 +3363,7 @@
         "suites": [
           "fm_multitarget",
           "image_density_parity",
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3334,6 +3372,7 @@
       "MarginalContrastiveDensity": {
         "suites": [
           "distributional_bins",
+          "image_joint",
           "joint_regression",
           "multivariate_intervals"
         ],
@@ -3344,6 +3383,7 @@
         "suites": [
           "fm_multitarget",
           "image_density_parity",
+          "image_joint",
           "joint_regression",
           "noise_aware_density"
         ],
@@ -3408,6 +3448,7 @@
         "suites": [
           "fm_multitarget",
           "image_density_parity",
+          "image_joint",
           "joint_regression",
           "noise_aware_density"
         ],
@@ -3442,6 +3483,7 @@
         "suites": [
           "fm_multitarget",
           "image_density_parity",
+          "image_joint",
           "joint_regression",
           "noise_aware_density"
         ],
@@ -3452,6 +3494,7 @@
     "joint": {
       "AffineJoint": {
         "suites": [
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3459,6 +3502,7 @@
       },
       "BinnedMarginals": {
         "suites": [
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3467,6 +3511,7 @@
       "ConditionalGaussianCopula": {
         "suites": [
           "fm_multitarget",
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3474,6 +3519,7 @@
       },
       "ConditionalModelJoint": {
         "suites": [
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3486,6 +3532,7 @@
       },
       "CopulaSplineJoint": {
         "suites": [
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3503,6 +3550,7 @@
       },
       "CrossConformalRegion": {
         "suites": [
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3510,6 +3558,7 @@
       },
       "DensityScore": {
         "suites": [
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3529,6 +3578,7 @@
       },
       "DistributionJoint": {
         "suites": [
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3537,19 +3587,23 @@
       "FlowDependence": {
         "suites": [
           "fm_multitarget",
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
         "reason": ""
       },
       "FlowJoint": {
-        "suites": [],
-        "status": "allowlisted",
-        "reason": "predictive returned by FlowDependence and the flow head of JointRegressor (ladder_FlowDependence, tr_JointRegressor_flow rows)"
+        "suites": [
+          "image_joint"
+        ],
+        "status": "covered",
+        "reason": ""
       },
       "GaussianCopula": {
         "suites": [
           "fm_multitarget",
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3557,6 +3611,7 @@
       },
       "GaussianJoint": {
         "suites": [
+          "image_joint",
           "joint_regression",
           "marginal_ratio"
         ],
@@ -3565,6 +3620,7 @@
       },
       "GaussianMarginals": {
         "suites": [
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3578,6 +3634,7 @@
       "HPDScore": {
         "suites": [
           "fm_multitarget",
+          "image_joint",
           "joint_regression",
           "marginal_ratio"
         ],
@@ -3587,6 +3644,7 @@
       "IndependenceDependence": {
         "suites": [
           "fm_multitarget",
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3595,6 +3653,7 @@
       "JointConformal": {
         "suites": [
           "fm_multitarget",
+          "image_joint",
           "joint_regression",
           "marginal_ratio"
         ],
@@ -3604,6 +3663,7 @@
       "JointPredictive": {
         "suites": [
           "fm_multitarget",
+          "image_joint",
           "joint_regression",
           "marginal_ratio"
         ],
@@ -3619,6 +3679,7 @@
         "suites": [
           "fm_multitarget",
           "image_density_parity",
+          "image_joint",
           "joint_regression",
           "marginal_ratio"
         ],
@@ -3632,6 +3693,7 @@
       },
       "LatentRecalibrator": {
         "suites": [
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3640,6 +3702,7 @@
       "LatentScore": {
         "suites": [
           "fm_multitarget",
+          "image_joint",
           "joint_regression",
           "marginal_ratio"
         ],
@@ -3648,6 +3711,7 @@
       },
       "MahalanobisScore": {
         "suites": [
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3656,6 +3720,7 @@
       "MarginalEngine": {
         "suites": [
           "fm_multitarget",
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3668,6 +3733,7 @@
       },
       "MarginalRecalibrator": {
         "suites": [
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3680,6 +3746,7 @@
       },
       "MaskedMarginalJoint": {
         "suites": [
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3687,6 +3754,7 @@
       },
       "MaxResidualScore": {
         "suites": [
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3695,6 +3763,7 @@
       "MixtureDependence": {
         "suites": [
           "fm_multitarget",
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3707,6 +3776,7 @@
       },
       "MixtureMarginals": {
         "suites": [
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3714,6 +3784,7 @@
       },
       "MixtureNetworkEngine": {
         "suites": [
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3737,6 +3808,7 @@
       "QuantileMarginals": {
         "suites": [
           "fm_multitarget",
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3744,6 +3816,7 @@
       },
       "QuantileNetworkEngine": {
         "suites": [
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3751,6 +3824,7 @@
       },
       "SLSRegion": {
         "suites": [
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3759,6 +3833,7 @@
       "SampleBallScore": {
         "suites": [
           "fm_multitarget",
+          "image_joint",
           "joint_regression",
           "marginal_ratio"
         ],
@@ -3768,6 +3843,7 @@
       "SampleJoint": {
         "suites": [
           "fm_multitarget",
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3775,6 +3851,7 @@
       },
       "SampleMarginals": {
         "suites": [
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3782,6 +3859,7 @@
       },
       "ScaleRecalibrator": {
         "suites": [
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3790,6 +3868,7 @@
       "SchaakeShuffle": {
         "suites": [
           "fm_multitarget",
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3798,6 +3877,7 @@
       "SklarJoint": {
         "suites": [
           "fm_multitarget",
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3815,6 +3895,7 @@
       },
       "as_joint": {
         "suites": [
+          "image_joint",
           "joint_regression",
           "marginal_ratio"
         ],
@@ -3823,6 +3904,7 @@
       },
       "conditional_coverage_gap": {
         "suites": [
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3830,6 +3912,7 @@
       },
       "coverage_by_mask": {
         "suites": [
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3838,6 +3921,7 @@
       "dependence_error": {
         "suites": [
           "fm_multitarget",
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3846,6 +3930,7 @@
       "hpd_calibration": {
         "suites": [
           "fm_multitarget",
+          "image_joint",
           "joint_regression",
           "marginal_ratio"
         ],
@@ -3854,6 +3939,7 @@
       },
       "latent_calibration_error": {
         "suites": [
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3861,6 +3947,7 @@
       },
       "nees_consistency": {
         "suites": [
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3868,6 +3955,7 @@
       },
       "prerank_histograms": {
         "suites": [
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3876,6 +3964,7 @@
       "select_dependence": {
         "suites": [
           "fm_multitarget",
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3883,6 +3972,7 @@
       },
       "worst_slab_coverage": {
         "suites": [
+          "image_joint",
           "joint_regression"
         ],
         "status": "covered",
@@ -3892,11 +3982,11 @@
   },
   "summary": {
     "exports": 545,
-    "covered": 365,
-    "allowlisted": 180,
+    "covered": 366,
+    "allowlisted": 179,
     "uncovered": 0,
     "unique_names": 544,
-    "unique_covered": 364
+    "unique_covered": 365
   },
   "stale_allowlist": []
 }
