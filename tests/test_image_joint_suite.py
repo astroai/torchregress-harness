@@ -139,6 +139,7 @@ def test_complete_and_masked_metrics(toy_rows: list[dict]) -> None:
         if row["HasDensity"] and row["ExactMarginals"]:
             assert np.isfinite(row["NLLMasked"]) and np.isfinite(row["NLLMaskedPerTarget"])
         assert "Coverage90Masked_Mahalanobis" in row, name
+        assert row["NTestGroups"] >= 2 and 0 < row["Coverage90ClusterSE_Mahalanobis"] < 0.2, name
         assert row["NMaskPatterns"] >= 2
         assert row["AlwaysObserved"] == ["log_amplitude", "log_size"]
 
@@ -164,6 +165,7 @@ def test_interest_columns(toy_rows: list[dict]) -> None:
         assert row["InterestTargets"] == ["log_amplitude", "log_size"]
         assert abs(row["Coverage90_interest"] - (1 - ALPHA)) <= tol, name
         assert np.isfinite(row["LogVolume90_interest"]), name
+        assert 0 < row["Coverage90ClusterSE_interest"] < 0.2, name
         if name != _INTEREST_ROW:
             assert 0.0 <= row["ProjCoverage90_interest"] <= 1.0
     assert np.isfinite(by["cnn_Gaussian"]["NLLCond_interest"])
@@ -198,6 +200,19 @@ def test_method_groups_split_the_rows(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_unknown_dataset_rows_fail_cleanly() -> None:
     rows = ImageJointSuite().run("not_a_dataset", SMOKE)
     assert rows and all(r["Notes"].startswith("failed: ValueError") for r in rows)
+
+
+def test_cluster_se_matches_the_binomial_error_for_singleton_clusters() -> None:
+    import torch
+    from suites.image.image_joint import _cluster_se
+
+    covered = torch.tensor([True] * 90 + [False] * 10)
+    se = _cluster_se(covered, np.arange(100))
+    assert se == pytest.approx(math.sqrt(0.9 * 0.1 / 99), rel=1e-9)
+    # Whole clusters covered or not: the error is that of 10 clusters, not 100 rows.
+    blocks = torch.tensor([True] * 90 + [False] * 10)
+    assert _cluster_se(blocks, np.arange(100) // 10) > 2.5 * se
+    assert _cluster_se(covered, None) is None
 
 
 def test_failed_method_does_not_drop_the_rest(monkeypatch: pytest.MonkeyPatch) -> None:

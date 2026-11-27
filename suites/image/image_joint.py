@@ -273,6 +273,7 @@ class _Data:
     y_mean: np.ndarray
     y_std: np.ndarray
     synthetic: bool = False
+    test_groups: np.ndarray | None = None  # simulation of each test row (camels_mtot)
 
     def mask(self, part: str) -> np.ndarray:
         return np.isfinite(self.y[part])
@@ -327,6 +328,8 @@ def _toy(cfg: HarnessConfig) -> dict[str, Any]:
         "interest": [0, 1],
         "backbone_channels": [0, 0, 0],
         "source": _SOURCE_TOY,
+        # Arbitrary blocks of 4 test rows: exercises the cluster-robust coverage errors.
+        "test_groups": np.arange(sizes[3]) // 4,
         "synthetic": True,
     }
 
@@ -383,6 +386,7 @@ def _real(name: str, cfg: HarnessConfig, splits: Any = None) -> dict[str, Any]:
         "backbone_channels": list(s.get("_backbone_channels", [0, 0, 0])),
         "source": str(s.get("_source_url", name)),
         "synthetic": False,
+        "test_groups": None if s.get("groups_test") is None else np.asarray(s["groups_test"]),
     }
 
 
@@ -393,6 +397,8 @@ def _cap_test(raw: dict[str, Any], cfg: HarnessConfig) -> int:
         keep = np.sort(np.random.default_rng([int(cfg.seed), 11]).choice(n, cap, replace=False))
         raw["images"]["test"] = raw["images"]["test"][keep]
         raw["y"]["test"] = raw["y"]["test"][keep]
+        if raw.get("test_groups") is not None:
+            raw["test_groups"] = raw["test_groups"][keep]
     return cap
 
 
@@ -418,6 +424,7 @@ def load_data(name: str, cfg: HarnessConfig, splits: Any = None) -> _Data:
         y_mean=mean,
         y_std=std,
         synthetic=raw["synthetic"],
+        test_groups=raw.get("test_groups"),
     )
 
 
@@ -902,6 +909,24 @@ def _crps_obs(draws: Tensor, y: Tensor, mask: Tensor) -> float:
     return float(crps[mask].mean())
 
 
+def _cluster_se(covered: Tensor, groups: np.ndarray | None) -> float | None:
+    """Cluster-robust standard error of a coverage (test rows clustered by ``groups``).
+
+    On ``camels_mtot`` the 15 maps of a simulation share their targets, so the
+    binomial standard error of a coverage over maps is too small; this is the
+    sandwich estimate over simulations, k / (k - 1) * sum_g (sum_{i in g} e_i)^2 / n^2.
+    """
+    if groups is None:
+        return None
+    c = covered.double().cpu().numpy().reshape(-1)
+    _, inv = np.unique(np.asarray(groups), return_inverse=True)
+    k = int(inv.max()) + 1
+    if k < 2:
+        return None
+    resid = np.bincount(inv, weights=c - c.mean(), minlength=k)
+    return float(math.sqrt(k / (k - 1) * float((resid**2).sum())) / len(c))
+
+
 def _complete_block(ctx: _Ctx2, f: _Fitted, rows_te: np.ndarray, rows_cal: np.ndarray) -> dict:
     """The tabular suite's metrics on the complete test rows."""
     b, dev, data = ctx.budget, ctx.dev, ctx.data
@@ -947,10 +972,15 @@ def _complete_block(ctx: _Ctx2, f: _Fitted, rows_te: np.ndarray, rows_cal: np.nd
     y_cal = _t(data.y["cal"][rows_cal], dev)
     default = default_score(pred, False)
     covered_default: Tensor | None = None
+    groups = None if data.test_groups is None else data.test_groups[rows_te]
+    if groups is not None:
+        out["NTestGroups"] = len(np.unique(groups))
     for name, score in _score_set(pred, b).items():
         region = JointConformal(score, ALPHA).calibrate(pred_cal, y_cal).region(pred)
         covered = region.contains(y)
         out[f"Coverage90_{name}"] = float(covered.double().mean())
+        if groups is not None:
+            out[f"Coverage90ClusterSE_{name}"] = _cluster_se(covered, groups)
         lv, lv_se, inf_frac = _volume(region, b.volume_samples)
         out[f"LogVolume90_{name}"], out[f"LogVolume90SE_{name}"] = lv, lv_se
         if inf_frac > 0:
@@ -1058,7 +1088,10 @@ def _interest_block(ctx: _Ctx2, f: _Fitted) -> dict[str, Any]:
     score = _score_set(marg, b)[name]
     region = JointConformal(score, ALPHA).calibrate(cal_marg, y_cal_i).region(marg)
     out["InterestScore"] = name
-    out["Coverage90_interest"] = float(region.contains(y_i).double().mean())
+    covered_i = region.contains(y_i)
+    out["Coverage90_interest"] = float(covered_i.double().mean())
+    if data.test_groups is not None:
+        out["Coverage90ClusterSE_interest"] = _cluster_se(covered_i, data.test_groups[seen_te])
     out["LogVolume90_interest"], out["LogVolume90SE_interest"], _ = _volume(
         region, b.volume_samples
     )
