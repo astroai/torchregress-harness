@@ -1,157 +1,186 @@
-# Joint multi-target regression: first full-size run of the joint suites (2026-11-26)
+# Joint multi-target regression: first full-size runs of the joint suites (2026-11-26)
 
 Suites `joint_regression`, `marginal_ratio`, `density_parity` and `fm_multitarget`, one
 seed (0), on CANFAR. Library `torchregress` at `40062c7`, harness at `0d03862`
 (runs `release_20261126_1251` for the tabular group, `release_20261126_1252` for the
-foundation-model group). The 1M-row `density_parity` job ran earlier the same day on
-library `d917525` (run `release_20261126_1052`), before the changes listed in section 2.
+foundation-model group), with two exceptions: `joint_regression / mt_rf1` is from the
+re-run on library `3c11d77` (run `release_20261126_1515`, after the fixes it prompted),
+and the 1M-row `density_parity` job ran earlier the same day on library `d917525`
+(run `release_20261126_1052`), before the changes listed in section 2.
 
 **Read this first.**
 
 - One seed. Differences smaller than the standard errors quoted in the result files
-  (`NLLGapSE`, about 0.02 to 0.04 nats on the synthetic designs) are not differences.
+  (`NLLGapSE`, about 0.02 to 0.04 nats on the 3- and 4-target synthetic designs) are not
+  differences.
 - `joint_regression` scores at most 1,000 test rows per job (`JOINT_MAX_TEST=1000`).
-- Eleven jobs had not finished when this was written: `joint_regression` on
-  `joint_nuisance_d8`, `joint_nuisance_d32`, `mt_rf1`, `mt_scm20d`; `marginal_ratio` on
-  `mr_linear_p4`, `mr_linear_p16`; `density_parity` on the four `mt_*` sets;
-  `fm_multitarget` on `mt_rf1`. Nothing below speaks for them.
+- Two of 25 jobs had not finished when this was written: `joint_regression / mt_scm20d`
+  (more than four hours in) and `density_parity / mt_jura`. Nothing below speaks for them.
+- `joint_nuisance_d32` ran without the three rows that sample only from a flow
+  (`tr_JointRegressor_flow`, `ladder_FlowDependence`, `adapter_DensityEnsemble`); see
+  section 3.
 - `tr_JointRegressor_*` rows are the estimator out of the box. It holds out 25% of the
   rows it is given (validation, recalibration, conformal calibration); the hand-written
   rows train on 85% and the suite gives them separate calibration rows.
 
 ## 1. Findings
 
-1. **Synthetic designs with known densities (4,000 rows, 3 to 4 targets).** The default
-   (`tr_JointRegressor_auto`: three copies of each network head, head types stacked) has
-   the smallest log-score gap to the oracle on three of four designs (0.20, 0.34, 0.24
-   nats; on the heavy-tailed one the 3-flow `DensityEnsemble` row is 0.02 behind, less
-   than one standard error) and is one standard error behind that row on the fourth
-   (0.30 against 0.27). Its 90% conformal regions cover 0.89 to 0.92.
-2. **Nuisance parameters (50,000 simulations, 2 parameters of interest).** With 62 and 254
-   nuisance parameters, and on the nonlinear design with 14, `MarginalRatioEstimator` and
-   `JointRegressor` trained on the interest parameters are within 0.01 nats of the exact
-   marginal posterior and within 0.005 of the Monte Carlo floor of the energy distance. A
-   ratio over all parameters, marginalised afterwards, degrades: effective sample size 187
-   to 296 of 16,384 (minimum 1 to 2) and an energy distance 2.4 to 3.1 times the floor.
-   sbi's NRE-C on the interest parameters is as accurate on the two linear designs (0.007
-   and 0.002) and less so on the nonlinear one (0.023), and trains 6 to 12 times faster
-   than `MarginalRatioEstimator`; sbi's NPE has gaps of 0.012 to 0.029.
-3. **Against sbi and pzflow on real data (`density_parity`, two sets so far).**
-   `JointRegressor()` has the best energy score on both (0.216 and 0.099; next best 0.222
-   and 0.143) and the best log score on `energy_efficiency` (-2.83; next pzflow -2.48);
-   on `california_housing` sbi's NSF with the shared trainer is ahead on log score (0.12
-   against 0.18).
-4. **One million rows, 6 targets (library `d917525`).** `JointRegressor()` has the best log
-   score (0.418; sbi NSF 0.566, torchregress NSF 0.606) and ties on energy and variogram
-   scores, but takes 5,717 s to fit against 370 to 500 s for a single flow. pzflow and
-   sbi's own NPE trainer are skipped by the suite at this size.
-5. **Foundation-model marginals joined by the dependence ladder (`fm_multitarget`).** On
+1. **Where the default stands (`tr_JointRegressor_auto`: three copies of each network
+   head, head types stacked).** On the nine finished `joint_regression` datasets it has
+   the best log score on five (`joint_gauss_xcorr` 0.20 nats from the oracle,
+   `joint_heavy_tail` 0.34, `joint_missing` 0.24, `joint_nuisance_d8` 0.66, `mt_rf1`),
+   is second on three, each time behind the 3-flow `DensityEnsemble` row
+   (`joint_nongauss` 0.30 against 0.27, about one standard error; `mt_enb` 2.22 against
+   1.59; `mt_jura` 6.02 against 5.97), and seventh of 21 on `joint_nuisance_d32` (finding
+   6). Its 90% conformal regions cover 0.88 to 0.93 except on `mt_jura` (0.81, finding 7).
+2. **Nuisance parameters (`marginal_ratio`, 50,000 simulations, 2 parameters of
+   interest).** With 2 to 254 nuisance parameters, and on the nonlinear design with 14,
+   `MarginalRatioEstimator` and `JointRegressor` trained on the interest parameters are
+   within 0.01 nats of the exact marginal posterior and within 0.005 of the Monte Carlo
+   floor of the energy distance. A ratio over all parameters, marginalised afterwards,
+   degrades as the number of nuisances grows (see the effective-sample-size table). sbi's
+   NRE-C on the interest parameters is as accurate on the linear designs (0.002 to 0.015)
+   and less so on the nonlinear one (0.023), and trains 5 to 12 times faster than
+   `MarginalRatioEstimator`; sbi's NPE has gaps of 0.012 to 0.029.
+3. **Nuisance targets (`joint_nuisance_d8`, `joint_nuisance_d32`: 2 targets of interest,
+   6 and 30 nuisance targets).** A region calibrated for the interest pair covers 0.88 to
+   0.93 for every method. Its median log volume is 0.48 (default, 8 targets) and 2.36
+   (32 targets) against 0.05 and 2.07 for the oracle; the projection of a region
+   calibrated for all targets covers 1.00 and has log volume 1.22 and 4.25, that is 2 and
+   7 times larger.
+4. **Against sbi and pzflow on real data (`density_parity`, five sets).**
+   `JointRegressor()` has the best log score on three (`energy_efficiency`, `mt_enb`,
+   `mt_scm20d`) and is second on two, behind sbi's NSF with the shared trainer
+   (`california_housing` 0.18 against 0.12; `mt_rf1` -16.76 against -17.13). On the
+   energy score it is first on two sets, second on one and third on two; on `mt_scm20d`
+   pzflow has the best energy and variogram scores (0.80 against 0.91) with a log score of
+   -0.46 against -3.34 and 80% marginal coverage at a nominal 90%.
+5. **One million rows, 6 targets (library `d917525`).** `JointRegressor()` has the best
+   log score (0.418; sbi NSF 0.566, torchregress NSF 0.606) and ties on energy and
+   variogram scores, but takes 5,717 s to fit against 370 to 500 s for a single flow.
+   pzflow and sbi's own NPE trainer are skipped by the suite at this size.
+6. **Many targets favour simple models.** On `joint_nuisance_d32` (4,000 rows) Gaussian
+   marginals with a Gaussian copula are 5.8 nats from the oracle, the quantile-grid
+   Gaussian copula 7.9, the default 10.6, a hand-written Gaussian MLP 13.0, the mixture
+   dependence rung 26.9. The default's Sklar member chooses mixture marginals there,
+   which cost about 0.1 nats per target against Gaussian ones.
+7. **Small real sets are the weak spot of the single split.** On `mt_enb` (410 training
+   rows) the default is at 2.22 nats against 1.59 for the 3-flow ensemble row; reproduced
+   locally, single flow members range over 1.7 to 2.7 nats across seeds in both
+   implementations, and mixing three gains about 0.35. On `mt_jura` (193 rows) the
+   estimator calibrates regions on 19 rows and the realised coverage ranges from 0.71 to
+   0.99 over seeds (0.72 to 0.89 in this run). Cross-fitting (`JointRegressor(cv=K)`,
+   added after these runs; row `tr_JointRegressor_cv5`) narrows that range to 0.92 to
+   0.96 over four local seeds, is conservative on `mt_enb` (0.97 to 0.99) and does not
+   change the log score beyond the spread across seeds.
+8. **Foundation-model marginals joined by the dependence ladder (`fm_multitarget`).** On
    `mt_scm20d` (4,800 rows, 16 targets) KumoTabular marginals with the ladder's choice
-   reach a joint log density of 8.37 nats per row, against 7.58 for the same marginals
-   taken as independent, 1.57 for a conditional spline flow trained from scratch and -1.79
-   for a mixture density network (negative log densities -8.37, -7.58, -1.57, +1.79 in
-   the tables). On the two small sets (2 and 3 targets, score correlations of 0.06 to
-   0.25) the ladder mostly keeps independence and dependence adds nothing measurable.
-6. **Small real sets are the weak spot of the default.** On `mt_enb` (410 training rows)
-   the default is at 2.22 nats against 1.59 for the 3-flow ensemble row. Reproduced
-   locally: the ensemble's members train on 348 rows and average 1.98; the estimator's
-   flow copies train on 308 and average 2.49; mixing three members gains about 0.35 in
-   both. On `mt_jura` (193 rows) the estimator calibrates regions on 19 rows and the
-   realised coverage ranges from 0.71 to 0.99 over seeds (0.72 to 0.89 in this run); with
-   the suite's 47 calibration rows it is 0.90 to 0.99. Both come from splitting a small
-   sample; cross-fitting (every row trains, regions calibrated out of fold) is the
-   proposed fix and is not built.
+   have a negative log density of -8.37 against -7.58 for the same marginals taken as
+   independent, -1.57 for a conditional spline flow trained from scratch and +1.79 for a
+   mixture density network. On `mt_rf1` (8 targets) the same comparison reads -28.4,
+   -27.3, -14.8 and -13.1. On the two small sets (2 and 3 targets, score correlations of
+   0.06 to 0.25) the ladder mostly keeps independence and dependence adds nothing
+   measurable.
 
-## 2. What the first run changed in the library
+## 2. What these runs changed in the library
 
-The first full-size run (library `d917525`) exposed four defects or weak defaults. The
-tables below are from the run after the first three were fixed.
-
-| Finding in the first run | Change | Effect |
+| Finding | Change | Effect |
 |:--|:--|:--|
 | Quantile-grid ladder rows 1.3 to 1.7 nats from the oracle with a standard error of 0.38 on `joint_gauss_xcorr` (a few rows at -100 nats) | Tail scales of `QuantileMarginals`, `SampleMarginals`, `BinnedMarginals` floored relative to a Gaussian-matched tail (`1b50009`) | The same rows are at 0.53 to 0.85 with standard errors of 0.03 to 0.05 |
 | A hand-written Gaussian MLP on 85% of the rows ahead of the estimator's Gaussian head (0.33 against 0.41) | Default hold-out 10% / 5% / 10% instead of 15% / 10% / 15% (`1b50009`) | Gaussian head 0.36 against 0.35 for the MLP |
 | The 3-flow `DensityEnsemble` row ahead of the default on four of five datasets | `method="auto"` trains three copies of each network head (`40062c7`) | Default 0.28, 0.49, 0.33, 0.38 before; 0.20, 0.34, 0.24, 0.30 after |
-| `adapter_SampleMarginals` 1.3 nats above the quantile grid it is drawn from | `SampleMarginals` keeps `round(2 sqrt(S))` knots (`7a39b70`, after this run) | Not in these tables; measured bias per target -0.42 before, -0.08 after at 200 draws |
+| `adapter_SampleMarginals` 1.3 nats above the quantile grid it is drawn from | `SampleMarginals` keeps `round(2 sqrt(S))` knots (`7a39b70`, after the tabular run) | Not in these tables; measured bias per target -0.42 before, -0.08 after at 200 draws |
+| `mt_rf1`: the default and its Gaussian head raised `linalg.cholesky: not positive-definite` | Jittered Cholesky in `GaussianJoint` and `MahalanobisScore` (`3c11d77`) | Both rows run in the re-run |
+| `mt_rf1`: one test row with a feature 178 standard deviations out; log densities of -1e11 | `JointRegressor(clip_features=True)` clamps features to the training range (`3c11d77`) | Mixture head 30.4 before, 9.8 after; Sklar 54.0 and 7.3; the default 6.9. The suite's hand-written rows have no clamp and still explode on that row (`torch_MVN_MLP` 2e23, quantile ladder 2,175, copula spline 1,975) |
+| Small samples (finding 7) | `JointRegressor(cv=K)`: cross-fitted fold models, cross-conformal regions (after these runs) | Coverage range over seeds 0.75-0.97 to 0.92-0.96 on `mt_jura`; proven guarantee 1 - 2 alpha, not 1 - alpha |
 
 Tried and not adopted: coupling spline flows (`passes=2`) instead of autoregressive ones,
 to make sampling cheaper at many targets. At 8 targets they sample 1.8 to 3.3 times faster
 and are 0.35 to 0.45 nats worse; at 3 and 4 targets there is no consistent difference.
+A likelihood term added to the pinball loss of the quantile engine made its marginals
+worse (0.70 to 1.0 nats against 0.32).
 
-## 3. Open problems seen in this run
+## 3. Open problems
 
-- **Flow rows at 32 targets do not finish.** The autoregressive flow needs 32 sequential
-  passes per layer to sample, and every sampled score needs hundreds of draws per row; one
-  such row took more than 15 minutes on 100 test rows. The session running
-  `joint_nuisance_d32` died without an error (most likely memory, 32 GB) and was
-  resubmitted without the three pure-flow rows.
+- **Flow sampling at many targets.** The autoregressive flow needs one pass per target
+  and per layer to sample, and every sampled score needs hundreds of draws per row. At 32
+  targets one such row took more than 15 minutes on 100 test rows and the session died
+  without an error (most likely memory, 32 GB); at 8 targets the default's evaluation in
+  this suite took 80 minutes. `joint_regression / mt_scm20d` (16 targets) had not
+  finished after four hours.
+- **Many targets**: finding 6; the engine and rung choices should prefer simple models
+  when targets are many and rows few.
 - **Fit time of the default at scale**: 95 minutes on a million rows with one copy per
   head; three copies are now the default.
-- **Small samples**: finding 6.
+- **Small samples**: finding 7; cross-fitting steadies coverage but not density.
 - **`marginal_ratio` training time**: `MarginalRatioEstimator` takes 340 to 670 s where
-  sbi's NRE-C takes 40 to 60 s at the same accuracy on the linear designs.
+  sbi's NRE-C takes 40 to 100 s at the same accuracy on the linear designs.
+- **Coverage on `joint_nuisance_d8`**: 0.878 at a nominal 0.90 for the default's full
+  region (about two standard errors low); to be checked over seeds.
+- **Against nflows and pzflow**: sbi's nflows-backed NSF is ahead on log score on two
+  real sets and pzflow on sample scores on one; neither gap has been diagnosed.
 
 ## 4. Tables
 
 **joint_regression, synthetic designs: test log-score gap to the oracle (nats per row; lower is better)**
 
-| Method | joint_gauss_xcorr | joint_heavy_tail | joint_missing | joint_nongauss |
-|:--|:-:|:-:|:-:|:-:|
-| tr_JointRegressor_auto | 0.196 | 0.337 | 0.244 | 0.295 |
-| tr_JointRegressor_gaussian | 0.362 | 1.407 | 0.348 | 0.739 |
-| tr_JointRegressor_mixture | 0.368 | 0.904 | 0.438 | 0.514 |
-| tr_JointRegressor_flow | 0.352 | 0.604 | 0.534 | 0.447 |
-| tr_JointRegressor_sklar | 0.437 | 0.670 | 0.595 | 0.484 |
-| tr_JointRegressor_energy | – | – | – | – |
-| adapter_DensityEnsemble | 0.270 | 0.357 | 0.422 | 0.270 |
-| adapter_CopulaSpline | 0.324 | 0.624 | 0.344 | 0.656 |
-| torch_MVN_MLP | 0.350 | 1.250 | 0.456 | 0.766 |
-| ngboost_MVN | 1.103 | 1.889 | 1.230 | 0.889 |
-| engression | – | – | – | – |
-| baseline_UnconditionalGaussian | 3.168 | 3.132 | 3.157 | 1.685 |
+| Method | joint_gauss_xcorr | joint_heavy_tail | joint_missing | joint_nongauss | joint_nuisance_d32 | joint_nuisance_d8 |
+|:--|:-:|:-:|:-:|:-:|:-:|:-:|
+| tr_JointRegressor_auto | 0.196 | 0.337 | 0.244 | 0.295 | 10.597 | 0.661 |
+| tr_JointRegressor_gaussian | 0.362 | 1.407 | 0.348 | 0.739 | 15.287 | 1.525 |
+| tr_JointRegressor_mixture | 0.368 | 0.904 | 0.438 | 0.514 | 24.740 | 1.018 |
+| tr_JointRegressor_flow | 0.352 | 0.604 | 0.534 | 0.447 | – | 1.167 |
+| tr_JointRegressor_sklar | 0.437 | 0.670 | 0.595 | 0.484 | 11.831 | 2.315 |
+| tr_JointRegressor_energy | – | – | – | – | – | – |
+| adapter_DensityEnsemble | 0.270 | 0.357 | 0.422 | 0.270 | – | 0.791 |
+| adapter_CopulaSpline | 0.324 | 0.624 | 0.344 | 0.656 | 10.207 | 1.507 |
+| torch_MVN_MLP | 0.350 | 1.250 | 0.456 | 0.766 | 13.029 | 1.474 |
+| ngboost_MVN | 1.103 | 1.889 | 1.230 | 0.889 | – | 6.633 |
+| engression | – | – | – | – | – | – |
+| baseline_UnconditionalGaussian | 3.168 | 3.132 | 3.157 | 1.685 | 19.150 | 10.106 |
 
 **joint_regression, synthetic designs: energy score (oracle in the first row)**
 
-| Method | joint_gauss_xcorr | joint_heavy_tail | joint_missing | joint_nongauss |
-|:--|:-:|:-:|:-:|:-:|
-| oracle_truth | 0.398 | 0.799 | 0.387 | 839.757 |
-| tr_JointRegressor_auto | 0.410 | 0.820 | 0.405 | 860.191 |
-| tr_JointRegressor_gaussian | 0.421 | 0.872 | 0.411 | 874.893 |
-| tr_JointRegressor_mixture | 0.422 | 0.850 | 0.414 | 871.978 |
-| tr_JointRegressor_flow | 0.421 | 0.840 | 0.414 | 877.215 |
-| tr_JointRegressor_sklar | 0.428 | 0.840 | 0.419 | 872.624 |
-| tr_JointRegressor_energy | 0.419 | 0.823 | 0.405 | 870.933 |
-| adapter_DensityEnsemble | 0.415 | 0.823 | 0.406 | 852.664 |
-| adapter_CopulaSpline | 0.421 | 0.838 | 0.407 | 880.783 |
-| torch_MVN_MLP | 0.419 | 0.867 | 0.417 | 871.599 |
-| ngboost_MVN | 0.519 | 1.043 | 0.515 | 897.726 |
-| engression | 0.418 | 0.816 | 0.408 | 858.100 |
-| baseline_UnconditionalGaussian | 1.169 | 1.652 | 1.147 | 1180.242 |
+| Method | joint_gauss_xcorr | joint_heavy_tail | joint_missing | joint_nongauss | joint_nuisance_d32 | joint_nuisance_d8 |
+|:--|:-:|:-:|:-:|:-:|:-:|:-:|
+| oracle_truth | 0.398 | 0.799 | 0.387 | 839.757 | 2.561 | 1.350 |
+| tr_JointRegressor_auto | 0.410 | 0.820 | 0.405 | 860.191 | 2.701 | 1.378 |
+| tr_JointRegressor_gaussian | 0.421 | 0.872 | 0.411 | 874.893 | 3.656 | 1.400 |
+| tr_JointRegressor_mixture | 0.422 | 0.850 | 0.414 | 871.978 | 2.630 | 1.397 |
+| tr_JointRegressor_flow | 0.421 | 0.840 | 0.414 | 877.215 | – | 1.393 |
+| tr_JointRegressor_sklar | 0.428 | 0.840 | 0.419 | 872.624 | 2.660 | 1.425 |
+| tr_JointRegressor_energy | 0.419 | 0.823 | 0.405 | 870.933 | 2.594 | 1.409 |
+| adapter_DensityEnsemble | 0.415 | 0.823 | 0.406 | 852.664 | – | 1.375 |
+| adapter_CopulaSpline | 0.421 | 0.838 | 0.407 | 880.783 | 2.736 | 1.379 |
+| torch_MVN_MLP | 0.419 | 0.867 | 0.417 | 871.599 | 3.040 | 1.377 |
+| ngboost_MVN | 0.519 | 1.043 | 0.515 | 897.726 | – | 1.758 |
+| engression | 0.418 | 0.816 | 0.408 | 858.100 | 2.595 | 1.403 |
+| baseline_UnconditionalGaussian | 1.169 | 1.652 | 1.147 | 1180.242 | 5.105 | 2.807 |
 
 **joint_regression, synthetic designs: coverage of the 90% conformal region (default score) and median log volume**
 
-| Method | joint_gauss_xcorr | joint_heavy_tail | joint_missing | joint_nongauss |
-|:--|:-:|:-:|:-:|:-:|
-| tr_JointRegressor_auto | 0.905 / 0.86 | 0.893 / 3.92 | 0.902 / 0.85 | 0.915 / 23.70 |
-| tr_JointRegressor_gaussian | 0.887 / 0.94 | 0.913 / 4.43 | 0.889 / 0.84 | 0.911 / 24.14 |
-| tr_JointRegressor_mixture | 0.896 / 0.96 | 0.910 / 4.43 | 0.904 / 1.00 | 0.905 / 23.91 |
-| tr_JointRegressor_flow | 0.909 / 1.11 | 0.908 / 4.34 | 0.919 / 1.25 | 0.897 / 23.72 |
-| tr_JointRegressor_sklar | 0.904 / 1.10 | 0.875 / 4.08 | 0.898 / 1.18 | 0.913 / 23.88 |
-| tr_JointRegressor_energy | 0.896 / 1.24 | 0.904 / 4.26 | 0.902 / 1.23 | 0.918 / 24.43 |
+| Method | joint_gauss_xcorr | joint_heavy_tail | joint_missing | joint_nongauss | joint_nuisance_d32 | joint_nuisance_d8 |
+|:--|:-:|:-:|:-:|:-:|:-:|:-:|
+| tr_JointRegressor_auto | 0.905 / 0.86 | 0.893 / 3.92 | 0.902 / 0.85 | 0.915 / 23.70 | 0.891 / 4.24 | 0.878 / 1.56 |
+| tr_JointRegressor_gaussian | 0.887 / 0.94 | 0.913 / 4.43 | 0.889 / 0.84 | 0.911 / 24.14 | 0.880 / 8.55 | 0.859 / 2.31 |
+| tr_JointRegressor_mixture | 0.896 / 0.96 | 0.910 / 4.43 | 0.904 / 1.00 | 0.905 / 23.91 | 0.913 / 22.37 | 0.884 / 1.96 |
+| tr_JointRegressor_flow | 0.909 / 1.11 | 0.908 / 4.34 | 0.919 / 1.25 | 0.897 / 23.72 | – / – | 0.856 / 1.88 |
+| tr_JointRegressor_sklar | 0.904 / 1.10 | 0.875 / 4.08 | 0.898 / 1.18 | 0.913 / 23.88 | 0.900 / 6.62 | 0.891 / 3.64 |
+| tr_JointRegressor_energy | 0.896 / 1.24 | 0.904 / 4.26 | 0.902 / 1.23 | 0.918 / 24.43 | 0.919 / – | 0.905 / 7.45 |
 
 **joint_regression, dependence ladder on quantile-network marginals: log-score gap to the oracle (chosen rung in the last row)**
 
-| Rung | joint_gauss_xcorr | joint_heavy_tail | joint_missing | joint_nongauss |
-|:--|:-:|:-:|:-:|:-:|
-| ladder_Independence | 0.853 | 0.959 | 0.829 | 0.708 |
-| ladder_AffineIndependence | 0.844 | 0.953 | 0.831 | 0.704 |
-| ladder_GaussianCopula | 0.773 | 0.775 | 0.737 | 0.705 |
-| ladder_AffineGaussianCopula | 0.757 | 0.767 | 0.742 | 0.702 |
-| ladder_ConditionalGaussianCopula | 0.527 | 0.768 | 0.622 | 0.698 |
-| ladder_MixtureDependence | 0.598 | 0.692 | 0.640 | 0.521 |
-| ladder_FlowDependence | 0.576 | 0.688 | 0.669 | 0.464 |
-| adapter_MixtureMarginals | 0.540 | 0.722 | 0.693 | 0.620 |
-| chosen by the gate | ConditionalGaussianCopula | GaussianCopula | ConditionalGaussianCopula | FlowDependence |
+| Rung | joint_gauss_xcorr | joint_heavy_tail | joint_missing | joint_nongauss | joint_nuisance_d32 | joint_nuisance_d8 |
+|:--|:-:|:-:|:-:|:-:|:-:|:-:|
+| ladder_Independence | 0.853 | 0.959 | 0.829 | 0.708 | 35.551 | 7.979 |
+| ladder_AffineIndependence | 0.844 | 0.953 | 0.831 | 0.704 | 35.519 | 7.976 |
+| ladder_GaussianCopula | 0.773 | 0.775 | 0.737 | 0.705 | 7.854 | 2.468 |
+| ladder_AffineGaussianCopula | 0.757 | 0.767 | 0.742 | 0.702 | 7.958 | 2.497 |
+| ladder_ConditionalGaussianCopula | 0.527 | 0.768 | 0.622 | 0.698 | 8.124 | 2.318 |
+| ladder_MixtureDependence | 0.598 | 0.692 | 0.640 | 0.521 | 26.886 | 2.375 |
+| ladder_FlowDependence | 0.576 | 0.688 | 0.669 | 0.464 | – | 2.411 |
+| adapter_MixtureMarginals | 0.540 | 0.722 | 0.693 | 0.620 | 11.542 | 3.031 |
+| chosen by the gate | ConditionalGaussianCopula | GaussianCopula | ConditionalGaussianCopula | FlowDependence | GaussianCopula | ConditionalGaussianCopula |
 
 **joint_regression: what the default chose**
 
@@ -161,174 +190,224 @@ and are 0.35 to 0.45 nats worse; at 3 and 4 targets there is no consistent diffe
 | joint_heavy_tail | {'gaussian': 0.0, 'mixture': 0.1758, 'sklar': 0.0109, 'flow': 0.8133} | quantile | conditional_mixture | 30 |
 | joint_missing | {'gaussian': 0.6901, 'mixture': 0.3099} | None | None | 19 |
 | joint_nongauss | {'gaussian': 0.0, 'mixture': 0.1429, 'sklar': 0.0223, 'flow': 0.8348} | mixture | conditional_mixture | 30 |
+| joint_nuisance_d32 | {'gaussian': 0.3044, 'mixture': 0.0368, 'sklar': 0.6588} | mixture | gaussian_copula | 51 |
+| joint_nuisance_d8 | {'gaussian': 0.2421, 'mixture': 0.3682, 'sklar': 0.0, 'flow': 0.3897} | quantile | conditional_gaussian_copula | 94 |
 | mt_enb | {'gaussian': 0.0, 'mixture': 0.0008, 'sklar': 0.0, 'flow': 0.9992} | mixture | independence | 19 |
 | mt_jura | {'gaussian': 0.1309, 'mixture': 0.0, 'sklar': 0.0, 'flow': 0.8691} | mixture | independence | 3 |
+| mt_rf1 | {'gaussian': 0.0041, 'mixture': 0.0993, 'sklar': 0.874, 'flow': 0.0226} | mixture | affine_gaussian_copula | 216 |
+
+**joint_regression, nuisance designs (2 targets of interest): log-score gap of the interest marginal to the oracle**
+
+| Method | joint_nuisance_d32 | joint_nuisance_d8 |
+|:--|:-:|:-:|
+| oracle_truth | 0.000 | 0.000 |
+| tr_JointRegressor_auto | 0.181 | – |
+| tr_JointRegressor_gaussian | 0.679 | 0.207 |
+| tr_JointRegressor_mixture | 0.219 | 0.149 |
+| tr_JointRegressor_sklar | 0.139 | 0.353 |
+| tr_JointRegressor_energy | – | – |
+| ladder_GaussianCopula | 0.139 | 0.351 |
+| adapter_GaussianMarginals | 0.067 | 0.263 |
+| adapter_CopulaSpline | 0.206 | 0.238 |
+| torch_MVN_MLP | – | – |
+| engression | – | – |
+
+**joint_regression, nuisance designs: 90% region for the interest pair, coverage / median log volume**
+
+| Method | joint_nuisance_d32 | joint_nuisance_d8 |
+|:--|:-:|:-:|
+| oracle_truth | 0.905 / 2.07 | 0.893 / 0.05 |
+| tr_JointRegressor_auto | 0.922 / 2.36 | 0.894 / 0.48 |
+| tr_JointRegressor_gaussian | 0.906 / 2.71 | 0.913 / 0.35 |
+| tr_JointRegressor_mixture | 0.932 / 2.28 | 0.909 / 0.30 |
+| tr_JointRegressor_sklar | 0.928 / 2.31 | 0.894 / 0.64 |
+| tr_JointRegressor_energy | 0.904 / 2.42 | 0.901 / 0.66 |
+| ladder_GaussianCopula | 0.924 / 2.34 | 0.876 / 0.59 |
+| adapter_GaussianMarginals | 0.921 / 2.19 | 0.902 / 0.30 |
+| adapter_CopulaSpline | 0.908 / 2.29 | 0.901 / 0.28 |
+| torch_MVN_MLP | 0.898 / 2.77 | 0.912 / 0.54 |
+| engression | 0.928 / 2.46 | 0.905 / 0.80 |
+
+**joint_regression, nuisance designs: projection of the full region onto the interest pair, coverage / median log volume**
+
+| Method | joint_nuisance_d32 | joint_nuisance_d8 |
+|:--|:-:|:-:|
+| oracle_truth | 1.000 / 4.27 | 0.998 / 1.13 |
+| tr_JointRegressor_auto | 1.000 / 4.25 | 0.997 / 1.22 |
+| tr_JointRegressor_gaussian | 1.000 / 5.26 | 1.000 / 1.50 |
+| tr_JointRegressor_mixture | 1.000 / 3.77 | 0.998 / 1.37 |
+| tr_JointRegressor_sklar | 1.000 / 4.38 | 0.998 / 1.66 |
+| tr_JointRegressor_energy | 1.000 / 7.59 | 1.000 / 2.72 |
+| ladder_GaussianCopula | 1.000 / 4.24 | 0.997 / 1.56 |
+| adapter_GaussianMarginals | 1.000 / 4.43 | 0.993 / 1.25 |
+| adapter_CopulaSpline | 1.000 / 4.59 | 0.997 / 1.43 |
+| torch_MVN_MLP | 1.000 / 5.24 | 0.999 / 1.55 |
+| engression | 1.000 / 7.82 | 0.998 / 1.96 |
 
 **joint_regression, real datasets: test negative log density (lower is better)**
 
-| Method | mt_enb | mt_jura |
-|:--|:-:|:-:|
-| tr_JointRegressor_auto | 2.222 | 6.024 |
-| tr_JointRegressor_gaussian | 3.137 | 7.125 |
-| tr_JointRegressor_mixture | 3.218 | 6.837 |
-| tr_JointRegressor_flow | 2.682 | 6.145 |
-| tr_JointRegressor_sklar | 3.529 | 6.281 |
-| tr_JointRegressor_energy | – | – |
-| adapter_DensityEnsemble | 1.594 | 5.968 |
-| adapter_CopulaSpline | 2.661 | 6.199 |
-| torch_MVN_MLP | 3.472 | 8.304 |
-| ngboost_MVN | 2.985 | 10.937 |
-| engression | – | – |
-| baseline_UnconditionalGaussian | 5.946 | 8.208 |
+| Method | mt_enb | mt_jura | mt_rf1 |
+|:--|:-:|:-:|:-:|
+| tr_JointRegressor_auto | 2.222 | 6.024 | 6.919 |
+| tr_JointRegressor_gaussian | 3.137 | 7.125 | 11.810 |
+| tr_JointRegressor_mixture | 3.218 | 6.837 | 9.823 |
+| tr_JointRegressor_flow | 2.682 | 6.145 | 11.391 |
+| tr_JointRegressor_sklar | 3.529 | 6.281 | 7.313 |
+| tr_JointRegressor_energy | – | – | – |
+| adapter_DensityEnsemble | 1.594 | 5.968 | 10.063 |
+| adapter_CopulaSpline | 2.661 | 6.199 | 1974.924 |
+| torch_MVN_MLP | 3.472 | 8.304 | 2.0e23 |
+| ngboost_MVN | 2.985 | 10.937 | 21.020 |
+| engression | – | – | – |
+| baseline_UnconditionalGaussian | 5.946 | 8.208 | 28.929 |
 
 **joint_regression, real datasets: energy score**
 
-| Method | mt_enb | mt_jura |
-|:--|:-:|:-:|
-| tr_JointRegressor_auto | 1.219 | 4.153 |
-| tr_JointRegressor_gaussian | 1.821 | 5.478 |
-| tr_JointRegressor_mixture | 1.917 | 4.193 |
-| tr_JointRegressor_flow | 1.439 | 4.606 |
-| tr_JointRegressor_sklar | 1.948 | 4.101 |
-| tr_JointRegressor_energy | 2.310 | 4.761 |
-| adapter_DensityEnsemble | 0.887 | 3.979 |
-| adapter_CopulaSpline | 1.522 | 3.948 |
-| torch_MVN_MLP | 2.088 | 5.779 |
-| ngboost_MVN | 1.231 | 4.892 |
-| engression | 2.031 | 4.777 |
-| baseline_UnconditionalGaussian | 8.441 | 9.898 |
+| Method | mt_enb | mt_jura | mt_rf1 |
+|:--|:-:|:-:|:-:|
+| tr_JointRegressor_auto | 1.219 | 4.153 | 3.058 |
+| tr_JointRegressor_gaussian | 1.821 | 5.478 | 7.128 |
+| tr_JointRegressor_mixture | 1.917 | 4.193 | 4.793 |
+| tr_JointRegressor_flow | 1.439 | 4.606 | 4.694 |
+| tr_JointRegressor_sklar | 1.948 | 4.101 | 3.187 |
+| tr_JointRegressor_energy | 2.310 | 4.761 | 3.635 |
+| adapter_DensityEnsemble | 0.887 | 3.979 | 3.492 |
+| adapter_CopulaSpline | 1.522 | 3.948 | 10.625 |
+| torch_MVN_MLP | 2.088 | 5.779 | 17.536 |
+| ngboost_MVN | 1.231 | 4.892 | 11767.116 |
+| engression | 2.031 | 4.777 | 4.579 |
+| baseline_UnconditionalGaussian | 8.441 | 9.898 | 62.329 |
 
 **joint_regression, real datasets: coverage of the 90% conformal region / median log volume**
 
-| Method | mt_enb | mt_jura |
-|:--|:-:|:-:|
-| tr_JointRegressor_auto | 0.929 / 2.72 | 0.806 / 5.57 |
-| tr_JointRegressor_gaussian | 0.935 / 2.98 | 0.875 / 6.40 |
-| tr_JointRegressor_mixture | 0.909 / 3.17 | 0.861 / 6.16 |
-| tr_JointRegressor_flow | 0.883 / 2.48 | 0.722 / 4.98 |
-| tr_JointRegressor_sklar | 0.916 / 3.80 | 0.819 / 5.50 |
-| tr_JointRegressor_energy | 0.961 / 4.85 | 0.889 / 7.28 |
+| Method | mt_enb | mt_jura | mt_rf1 |
+|:--|:-:|:-:|:-:|
+| tr_JointRegressor_auto | 0.929 / 2.72 | 0.806 / 5.57 | 0.900 / 7.81 |
+| tr_JointRegressor_gaussian | 0.935 / 2.98 | 0.875 / 6.40 | 0.908 / 12.35 |
+| tr_JointRegressor_mixture | 0.909 / 3.17 | 0.861 / 6.16 | 0.920 / 10.92 |
+| tr_JointRegressor_flow | 0.883 / 2.48 | 0.722 / 4.98 | 0.900 / 12.24 |
+| tr_JointRegressor_sklar | 0.916 / 3.80 | 0.819 / 5.50 | 0.910 / 8.48 |
+| tr_JointRegressor_energy | 0.961 / 4.85 | 0.889 / 7.28 | 0.891 / 16.55 |
+
 
 **marginal_ratio: log-score gap to the exact marginal posterior (nats)**
 
-| Method | mr_linear_p64 | mr_linear_p256 | mr_nonlinear_p16 |
-|:--|:-:|:-:|:-:|
-| tr_MarginalRatioEstimator | -0.001 | 0.001 | 0.010 |
-| tr_JointRatio | – | – | – |
-| tr_JointRegressor | 0.002 | 0.004 | 0.008 |
-| tr_JointRegressor_full | – | – | – |
-| sbi_NPE | 0.012 | 0.018 | 0.029 |
-| sbi_NRE_C | 0.007 | 0.002 | 0.023 |
+| Method | mr_linear_p4 | mr_linear_p16 | mr_linear_p64 | mr_linear_p256 | mr_nonlinear_p16 |
+|:--|:-:|:-:|:-:|:-:|:-:|
+| tr_MarginalRatioEstimator | 0.002 | 0.001 | -0.001 | 0.001 | 0.010 |
+| tr_JointRatio | – | – | – | – | – |
+| tr_JointRegressor | 0.001 | 0.004 | 0.002 | 0.004 | 0.008 |
+| tr_JointRegressor_full | – | – | – | – | – |
+| sbi_NPE | 0.020 | 0.026 | 0.012 | 0.018 | 0.029 |
+| sbi_NRE_C | 0.015 | 0.003 | 0.007 | 0.002 | 0.023 |
 
 **marginal_ratio: energy distance to exact posterior draws (oracle floor in the first row)**
 
-| Method | mr_linear_p64 | mr_linear_p256 | mr_nonlinear_p16 |
-|:--|:-:|:-:|:-:|
-| oracle_exact | 0.018 | 0.018 | 0.017 |
-| tr_MarginalRatioEstimator | 0.020 | 0.019 | 0.022 |
-| tr_JointRatio | 0.051 | 0.044 | 0.052 |
-| tr_JointRegressor | 0.018 | 0.019 | 0.020 |
-| tr_JointRegressor_full | – | – | 0.023 |
-| sbi_NPE | 0.020 | 0.020 | 0.021 |
-| sbi_NRE_C | 0.024 | 0.022 | 0.029 |
+| Method | mr_linear_p4 | mr_linear_p16 | mr_linear_p64 | mr_linear_p256 | mr_nonlinear_p16 |
+|:--|:-:|:-:|:-:|:-:|:-:|
+| oracle_exact | 0.018 | 0.018 | 0.018 | 0.018 | 0.017 |
+| tr_MarginalRatioEstimator | 0.022 | 0.021 | 0.020 | 0.019 | 0.022 |
+| tr_JointRatio | 0.029 | 0.042 | 0.051 | 0.044 | 0.052 |
+| tr_JointRegressor | 0.018 | 0.018 | 0.018 | 0.019 | 0.020 |
+| tr_JointRegressor_full | 0.019 | 0.018 | – | – | 0.023 |
+| sbi_NPE | 0.020 | 0.021 | 0.020 | 0.020 | 0.021 |
+| sbi_NRE_C | 0.023 | 0.021 | 0.024 | 0.022 | 0.029 |
 
 **marginal_ratio: effective sample size, median / minimum (of 16,384 prior draws), and normalisation (median)**
 
-| Method | mr_linear_p64 | mr_linear_p256 | mr_nonlinear_p16 |
-|:--|:-:|:-:|:-:|
-| tr_MarginalRatioEstimator | 6744 / 86, Z 1.00 | 7322 / 146, Z 0.99 | 7352 / 6, Z 1.02 |
-| tr_JointRatio | 187 / 1, Z 0.90 | 222 / 2, Z 0.97 | 296 / 1, Z 0.97 |
-| sbi_NRE_C | 7051 / 252, Z 1.00 | 7506 / 233, Z 1.00 | 7404 / 1, Z 0.99 |
+| Method | mr_linear_p4 | mr_linear_p16 | mr_linear_p64 | mr_linear_p256 | mr_nonlinear_p16 |
+|:--|:-:|:-:|:-:|:-:|:-:|
+| tr_MarginalRatioEstimator | 3200 / 34, Z 1.03 | 6215 / 30, Z 0.97 | 6744 / 86, Z 1.00 | 7322 / 146, Z 0.99 | 7352 / 6, Z 1.02 |
+| tr_JointRatio | 782 / 7, Z 1.05 | 254 / 2, Z 1.05 | 187 / 1, Z 0.90 | 222 / 2, Z 0.97 | 296 / 1, Z 0.97 |
+| sbi_NRE_C | 3320 / 51, Z 0.99 | 6144 / 68, Z 1.07 | 7051 / 252, Z 1.00 | 7506 / 233, Z 1.00 | 7404 / 1, Z 0.99 |
 
 **marginal_ratio: coverage of the 90% conformal region / log volume**
 
-| Method | mr_linear_p64 | mr_linear_p256 | mr_nonlinear_p16 |
-|:--|:-:|:-:|:-:|
-| oracle_exact | 0.897 / 1.81 | 0.900 / 1.87 | 0.888 / 1.71 |
-| tr_MarginalRatioEstimator | 0.893 / 1.82 | 0.901 / 1.88 | 0.892 / 1.69 |
-| tr_JointRatio | 0.895 / 2.07 | 0.911 / 2.17 | 0.879 / 1.99 |
-| tr_JointRegressor | 0.897 / 1.82 | 0.898 / 1.88 | 0.899 / 1.72 |
-| tr_JointRegressor_full | – / – | – / – | 0.870 / 1.98 |
-| sbi_NPE | 0.901 / 1.87 | 0.905 / 1.93 | 0.885 / 1.72 |
-| sbi_NRE_C | 0.902 / 1.82 | 0.899 / 1.87 | 0.884 / 1.71 |
-
-`tr_JointRegressor_full` (all parameters, then the marginal) is skipped by the suite above 16 parameters.
+| Method | mr_linear_p4 | mr_linear_p16 | mr_linear_p64 | mr_linear_p256 | mr_nonlinear_p16 |
+|:--|:-:|:-:|:-:|:-:|:-:|
+| oracle_exact | 0.900 / 1.05 | 0.900 / 1.75 | 0.897 / 1.81 | 0.900 / 1.87 | 0.888 / 1.71 |
+| tr_MarginalRatioEstimator | 0.904 / 1.05 | 0.895 / 1.74 | 0.893 / 1.82 | 0.901 / 1.88 | 0.892 / 1.69 |
+| tr_JointRatio | 0.897 / 1.31 | 0.904 / 2.00 | 0.895 / 2.07 | 0.911 / 2.17 | 0.879 / 1.99 |
+| tr_JointRegressor | 0.902 / 1.07 | 0.894 / 1.74 | 0.897 / 1.82 | 0.898 / 1.88 | 0.899 / 1.72 |
+| tr_JointRegressor_full | 0.911 / 1.29 | 0.921 / 2.00 | – / – | – / – | 0.870 / 1.98 |
+| sbi_NPE | 0.892 / 1.05 | 0.897 / 1.75 | 0.901 / 1.87 | 0.905 / 1.93 | 0.885 / 1.72 |
+| sbi_NRE_C | 0.901 / 1.08 | 0.905 / 1.76 | 0.902 / 1.82 | 0.899 / 1.87 | 0.884 / 1.71 |
 
 **marginal_ratio: training time (s)**
 
-| Method | mr_linear_p64 | mr_linear_p256 | mr_nonlinear_p16 |
-|:--|:-:|:-:|:-:|
-| tr_MarginalRatioEstimator | 342 | 469 | 666 |
-| tr_JointRatio | 371 | 771 | 635 |
-| tr_JointRegressor | 149 | 167 | 227 |
-| tr_JointRegressor_full | – | – | 480 |
-| sbi_NPE | 84 | 88 | 98 |
-| sbi_NRE_C | 60 | 40 | 59 |
+| Method | mr_linear_p4 | mr_linear_p16 | mr_linear_p64 | mr_linear_p256 | mr_nonlinear_p16 |
+|:--|:-:|:-:|:-:|:-:|:-:|
+| tr_MarginalRatioEstimator | 466 | 509 | 342 | 469 | 666 |
+| tr_JointRatio | 598 | 469 | 371 | 771 | 635 |
+| tr_JointRegressor | 187 | 166 | 149 | 167 | 227 |
+| tr_JointRegressor_full | 226 | 380 | – | – | 480 |
+| sbi_NPE | 140 | 69 | 84 | 88 | 98 |
+| sbi_NRE_C | 101 | 57 | 60 | 40 | 59 |
 
 
 
 **density_parity: NLL on standardised targets (lower is better)**
 
-| Method | california_housing | energy_efficiency |
-|:--|:-:|:-:|
-| torchregress_JointRegressor | 0.180 | -2.832 |
-| pzflow_NSF | 0.263 | -2.484 |
-| sbi_MAF | 0.550 | -1.484 |
-| sbi_MDN | 0.287 | -1.286 |
-| sbi_NPE_NSF | 0.227 | -1.563 |
-| sbi_NSF | 0.122 | -1.171 |
-| sbi_zuko_MAF | 0.503 | -1.375 |
-| sbi_zuko_NSF | 0.184 | -1.505 |
-| torchregress_BPF | 0.291 | -1.575 |
-| torchregress_CFM | – | – |
-| torchregress_CopulaSpline | 0.254 | -0.993 |
-| torchregress_MAF | 0.563 | -1.558 |
-| torchregress_MDN | 0.278 | -1.694 |
-| torchregress_NFM | 0.599 | 0.526 |
-| torchregress_NSF | 0.262 | -1.233 |
-| torchregress_cINN | 0.563 | -1.462 |
+| Method | california_housing | energy_efficiency | mt_enb | mt_rf1 | mt_scm20d |
+|:--|:-:|:-:|:-:|:-:|:-:|
+| torchregress_JointRegressor | 0.180 | -2.832 | -2.879 | -16.764 | -3.340 |
+| pzflow_NSF | 0.263 | -2.484 | -2.640 | -5.457 | -0.463 |
+| sbi_MAF | 0.550 | -1.484 | -1.233 | -13.695 | -1.629 |
+| sbi_MDN | 0.287 | -1.286 | -1.482 | 74.347 | 0.230 |
+| sbi_NPE_NSF | 0.227 | -1.563 | -1.735 | -7.417 | -0.346 |
+| sbi_NSF | 0.122 | -1.171 | -1.302 | -17.125 | -2.149 |
+| sbi_zuko_MAF | 0.503 | -1.375 | -1.756 | 2630.658 | -0.199 |
+| sbi_zuko_NSF | 0.184 | -1.505 | -1.176 | -15.974 | -2.456 |
+| torchregress_BPF | 0.291 | -1.575 | -2.372 | -14.649 | -2.824 |
+| torchregress_CFM | – | – | – | – | – |
+| torchregress_CopulaSpline | 0.254 | -0.993 | -1.347 | – | -0.631 |
+| torchregress_MAF | 0.563 | -1.558 | -1.556 | 270.247 | -1.486 |
+| torchregress_MDN | 0.278 | -1.694 | -0.751 | 487.672 | 0.753 |
+| torchregress_NFM | 0.599 | 0.526 | 0.600 | 1.562 | 6.066 |
+| torchregress_NSF | 0.262 | -1.233 | -1.648 | -15.048 | -2.540 |
+| torchregress_cINN | 0.563 | -1.462 | -1.593 | 31.580 | -1.016 |
 
 **density_parity: ES on standardised targets (lower is better)**
 
-| Method | california_housing | energy_efficiency |
-|:--|:-:|:-:|
-| torchregress_JointRegressor | 0.216 | 0.099 |
-| pzflow_NSF | 0.224 | 0.163 |
-| sbi_MAF | 0.243 | 0.143 |
-| sbi_MDN | 0.231 | 0.223 |
-| sbi_NPE_NSF | 0.233 | 0.223 |
-| sbi_NSF | 0.222 | 0.247 |
-| sbi_zuko_MAF | 0.244 | 0.159 |
-| sbi_zuko_NSF | 0.229 | 0.208 |
-| torchregress_BPF | 0.229 | 0.151 |
-| torchregress_CFM | 0.252 | 0.188 |
-| torchregress_CopulaSpline | 0.240 | 0.214 |
-| torchregress_MAF | 0.241 | 0.154 |
-| torchregress_MDN | 0.229 | 0.188 |
-| torchregress_NFM | 0.249 | 0.238 |
-| torchregress_NSF | 0.238 | 0.212 |
-| torchregress_cINN | 0.241 | 0.160 |
+| Method | california_housing | energy_efficiency | mt_enb | mt_rf1 | mt_scm20d |
+|:--|:-:|:-:|:-:|:-:|:-:|
+| torchregress_JointRegressor | 0.216 | 0.099 | 0.116 | 0.106 | 0.905 |
+| pzflow_NSF | 0.224 | 0.163 | 0.147 | 0.466 | 0.804 |
+| sbi_MAF | 0.243 | 0.143 | 0.180 | 0.106 | 0.939 |
+| sbi_MDN | 0.231 | 0.223 | 0.215 | 0.191 | 1.324 |
+| sbi_NPE_NSF | 0.233 | 0.223 | 0.216 | 0.468 | 1.233 |
+| sbi_NSF | 0.222 | 0.247 | 0.237 | 0.098 | 0.898 |
+| sbi_zuko_MAF | 0.244 | 0.159 | 0.146 | 0.145 | 1.098 |
+| sbi_zuko_NSF | 0.229 | 0.208 | 0.216 | 0.114 | 0.914 |
+| torchregress_BPF | 0.229 | 0.151 | 0.102 | 0.100 | 0.920 |
+| torchregress_CFM | 0.252 | 0.188 | 0.209 | 0.246 | 0.999 |
+| torchregress_CopulaSpline | 0.240 | 0.214 | 0.199 | 0.117 | 1.121 |
+| torchregress_MAF | 0.241 | 0.154 | 0.160 | 0.143 | 0.959 |
+| torchregress_MDN | 0.229 | 0.188 | 0.247 | 0.222 | 1.431 |
+| torchregress_NFM | 0.249 | 0.238 | 0.253 | 0.455 | 1.074 |
+| torchregress_NSF | 0.238 | 0.212 | 0.184 | 0.146 | 0.974 |
+| torchregress_cINN | 0.241 | 0.160 | 0.148 | 0.160 | 0.972 |
 
 **density_parity: training time (s)**
 
-| Method | california_housing | energy_efficiency |
-|:--|:-:|:-:|
-| torchregress_JointRegressor | 23 | 16 |
-| pzflow_NSF | 18 | 16 |
-| sbi_MAF | 4 | 2 |
-| sbi_MDN | 4 | 1 |
-| sbi_NPE_NSF | 19 | 4 |
-| sbi_NSF | 29 | 3 |
-| sbi_zuko_MAF | 3 | 2 |
-| sbi_zuko_NSF | 12 | 4 |
-| torchregress_BPF | 45 | 12 |
-| torchregress_CFM | 2 | 1 |
-| torchregress_CopulaSpline | 3 | 1 |
-| torchregress_MAF | 5 | 2 |
-| torchregress_MDN | 4 | 2 |
-| torchregress_NFM | 4 | 3 |
-| torchregress_NSF | 9 | 3 |
-| torchregress_cINN | 5 | 3 |
+| Method | california_housing | energy_efficiency | mt_enb | mt_rf1 | mt_scm20d |
+|:--|:-:|:-:|:-:|:-:|:-:|
+| torchregress_JointRegressor | 23 | 16 | 18 | 269 | 172 |
+| pzflow_NSF | 18 | 16 | 17 | 28 | 290 |
+| sbi_MAF | 4 | 2 | 1 | 41 | 20 |
+| sbi_MDN | 4 | 1 | 2 | 51 | 38 |
+| sbi_NPE_NSF | 19 | 4 | 5 | 47 | 80 |
+| sbi_NSF | 29 | 3 | 5 | 159 | 67 |
+| sbi_zuko_MAF | 3 | 2 | 2 | 45 | 15 |
+| sbi_zuko_NSF | 12 | 4 | 3 | 124 | 97 |
+| torchregress_BPF | 45 | 12 | 20 | 305 | 156 |
+| torchregress_CFM | 2 | 1 | 0 | 7 | 6 |
+| torchregress_CopulaSpline | 3 | 1 | 1 | 59 | 17 |
+| torchregress_MAF | 5 | 2 | 2 | 53 | 32 |
+| torchregress_MDN | 4 | 2 | 0 | 42 | 32 |
+| torchregress_NFM | 4 | 3 | 1 | 16 | 28 |
+| torchregress_NSF | 9 | 3 | 3 | 69 | 51 |
+| torchregress_cINN | 5 | 3 | 3 | 40 | 18 |
 
 **fm_multitarget / mt_enb: NLL**
 
@@ -436,6 +515,59 @@ and are 0.35 to 0.45 nats worse; at 3 and 4 targets there is no consistent diffe
 | torchregress_NSF | 1.618 | 0.565 |
 | torchregress_MDN | 2.091 | 0.671 |
 
+**fm_multitarget / mt_rf1: NLL**
+
+| Row | KumoTabular | LightGBM | TabFM | TabICL | TabularMLP |
+|:--|:-:|:-:|:-:|:-:|:-:|
+| Indep | – | – | – | – | – |
+| GaussCopula | – | – | – | – | – |
+| tr_Sklar+Independence | -27.270 | -14.897 | – | -26.149 | -12.527 |
+| tr_Sklar+GaussianCopula | -27.270 | -15.204 | – | -26.148 | -12.751 |
+| tr_Sklar+MixtureDependence | -28.077 | -15.880 | – | -26.182 | -14.475 |
+| tr_Sklar+FlowDependence | -28.429 | -16.672 | – | -26.391 | -14.303 |
+| tr_Sklar+LadderSelected | -28.429 | -16.672 | – | -26.391 | -14.647 |
+
+**fm_multitarget / mt_rf1: ES**
+
+| Row | KumoTabular | LightGBM | TabFM | TabICL | TabularMLP |
+|:--|:-:|:-:|:-:|:-:|:-:|
+| Indep | 0.026 | 0.217 | 0.043 | 0.027 | 0.192 |
+| GaussCopula | 0.026 | 0.213 | 0.043 | 0.027 | 0.192 |
+| tr_Sklar+Independence | 0.026 | 0.218 | – | 0.027 | 0.193 |
+| tr_Sklar+GaussianCopula | 0.026 | 0.210 | – | 0.027 | 0.192 |
+| tr_Sklar+MixtureDependence | 0.026 | 0.170 | – | 0.027 | 0.171 |
+| tr_Sklar+FlowDependence | 0.026 | 0.111 | – | 0.027 | 0.163 |
+| tr_Sklar+LadderSelected | 0.026 | 0.111 | – | 0.027 | 0.186 |
+
+**fm_multitarget / mt_rf1: Coverage90_region**
+
+| Row | KumoTabular | LightGBM | TabFM | TabICL | TabularMLP |
+|:--|:-:|:-:|:-:|:-:|:-:|
+| Indep | 0.906 | 0.904 | 0.910 | 0.909 | 0.914 |
+| GaussCopula | 0.905 | 0.894 | 0.896 | 0.911 | 0.918 |
+| tr_Sklar+Independence | 0.913 | 0.892 | – | 0.912 | 0.897 |
+| tr_Sklar+GaussianCopula | 0.912 | 0.887 | – | 0.911 | 0.896 |
+| tr_Sklar+MixtureDependence | 0.919 | 0.903 | – | 0.888 | 0.893 |
+| tr_Sklar+FlowDependence | 0.928 | 0.889 | – | 0.904 | 0.904 |
+| tr_Sklar+LadderSelected | 0.928 | 0.889 | – | 0.904 | 0.896 |
+
+**fm_multitarget / mt_rf1: chosen rung and mean absolute score correlation**
+
+| Base | chosen rung | score correlation |
+|:--|:-:|:-:|
+| KumoTabular | FlowDependence | 0.014 |
+| LightGBM | FlowDependence | 0.145 |
+| TabFM | None | – |
+| TabICL | FlowDependence | 0.021 |
+| TabularMLP | ConditionalGaussianCopula | 0.123 |
+
+**fm_multitarget / mt_rf1: joint neural references**
+
+| Row | NLL | ES |
+|:--|:-:|:-:|
+| torchregress_NSF | -14.809 | 0.154 |
+| torchregress_MDN | -13.061 | 0.193 |
+
 **fm_multitarget / mt_scm20d: NLL**
 
 | Row | KumoTabular | LightGBM | TabFM | TabICL | TabularMLP |
@@ -489,6 +621,8 @@ and are 0.35 to 0.45 nats worse; at 3 and 4 targets there is no consistent diffe
 | torchregress_NSF | -1.572 | 1.008 |
 | torchregress_MDN | 1.787 | 1.502 |
 
+`tr_JointRegressor_full` (all parameters, then the marginal) is skipped by the suite above 16 parameters; `ngboost_MVN` above 16 targets. `mt_rf1` in the `joint_regression` tables is the re-run on library `3c11d77`.
+
 ### 4.1 One million rows (`density_parity / synthetic_multitarget_big`, library `d917525`)
 
 | Method | NLL | ES | VS | marginal 90% coverage | fit s |
@@ -522,5 +656,6 @@ RUN_GROUPS="fm" JOB_FILTER='^fm_multitarget ' SEEDS=0 FM_REPLICAS=1 \
 ```
 
 The foundation-model group needs its fixed 64 GB (do not pass `FLEX=1`: a flexible session
-is capped at 32 GB and died on `mt_scm20d`). Result files:
+is capped at 32 GB and died on `mt_scm20d`). For `joint_nuisance_d32` pass `JOINT_METHODS`
+without the three pure-flow rows. Result files:
 `/arc/projects/astroai/torchregress/harness/runs/<run>/<group>/`.

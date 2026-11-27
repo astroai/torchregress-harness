@@ -1,6 +1,6 @@
 {
   "torchregress_version": "0.3.0",
-  "torchregress_commit": "5c7f698",
+  "torchregress_commit": "3c11d77",
   "modules": {
     "losses": {
       "AFTLoss": {
@@ -3501,6 +3501,13 @@
         "status": "allowlisted",
         "reason": "result container returned by a covered estimator; not called directly"
       },
+      "CrossConformalRegion": {
+        "suites": [
+          "joint_regression"
+        ],
+        "status": "covered",
+        "reason": ""
+      },
       "DensityScore": {
         "suites": [
           "joint_regression"
@@ -3884,12 +3891,12 @@
     }
   },
   "summary": {
-    "exports": 544,
-    "covered": 364,
+    "exports": 545,
+    "covered": 365,
     "allowlisted": 180,
     "uncovered": 0,
-    "unique_names": 543,
-    "unique_covered": 363
+    "unique_names": 544,
+    "unique_covered": 364
   },
   "stale_allowlist": []
 }

@@ -21,9 +21,9 @@ implementation alone:
 ``sbi_NPE_NSF`` is a reference row: sbi's own NPE trainer and defaults
 (``append_simulations(theta=y, x=X)``), i.e. sbi used out of the box.
 ``torchregress_JointRegressor`` is its counterpart: ``JointRegressor()`` used out
-of the box (its own splits, stacking and recalibration; it holds out 40% of the
-rows up to 20,000 per split, so it trains on fewer rows than the shared-trainer
-rows below 100,000 rows).
+of the box (its own splits, stacking and recalibration; it holds out 25% of the
+rows, at most 20,000 per split, so it trains on fewer rows than the shared-trainer
+rows).
 
 ``torchregress_CopulaSpline`` (``GaussianCopulaSplineHead``: full-covariance
 Gaussian base, per-coordinate monotone splines) is a joint spline flow with a

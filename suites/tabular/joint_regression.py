@@ -43,7 +43,10 @@ hidden (128, 128), at most 300 epochs, patience 30, batch 256):
   scores, dependence table, chosen rung and recalibration factors.  ``energy``
   is the energy-score (engression-style) head: draws only, so it has no NLL or
   HPD columns and its region is a sample-ball region; the ``engression`` row
-  is the official package on the same data.
+  is the official package on the same data.  ``cv5`` is ``JointRegressor(cv=5)``:
+  five fold models, out-of-fold stacking and recalibration and a
+  ``CrossConformalRegion`` (every row trains four models and calibrates the
+  fifth); it runs on training sets of at most 1,000 rows and is skipped above.
 * ``ladder_{Independence,AffineIndependence,SchaakeShuffle,GaussianCopula,
   AffineGaussianCopula,ConditionalGaussianCopula,MixtureDependence,
   FlowDependence}`` (the
@@ -192,6 +195,7 @@ from torchregress.joint import (
     ConditionalGaussianCopula,
     ConditionalModelJoint,
     CopulaSplineJoint,
+    CrossConformalRegion,
     DensityScore,
     DistributionJoint,
     FlowDependence,
@@ -678,7 +682,13 @@ def _regressor_kwargs(ctx: _Ctx) -> dict[str, Any]:
 
 def _fit_regressor(ctx: _Ctx, method: str) -> _Fitted:
     train = ctx.data["train"]
-    model = JointRegressor(method, **_regressor_kwargs(ctx)).fit(train["x"], train["y"])
+    if method == "cv5":
+        model = JointRegressor("auto", cv=5, **_regressor_kwargs(ctx)).fit(train["x"], train["y"])
+        probe = model.region(train["x"][:2])
+        if not isinstance(probe, CrossConformalRegion):
+            raise TypeError(f"JointRegressor(cv=5).region gave {type(probe).__name__}")
+    else:
+        model = JointRegressor(method, **_regressor_kwargs(ctx)).fit(train["x"], train["y"])
     weights = [] if model.weights_ is None else [round(float(w), 4) for w in model.weights_]
     info: dict[str, Any] = {
         "Members": list(model.members_),
@@ -691,8 +701,17 @@ def _fit_regressor(ctx: _Ctx, method: str) -> _Fitted:
         "ChosenRung": model.dependence_,
         "RecalScale": None if model.scale_ is None else [round(float(s), 4) for s in model.scale_],
     }
+    what = "JointRegressor(cv=5)" if method == "cv5" else f"JointRegressor(method={method!r})"
+    if method == "cv5":
+        info["Folds"] = 5
+        info["FoldChoices"] = model.fold_choices_
+        what += (
+            f": 5 fold models, out-of-fold stacking and recalibration, cross-conformal region "
+            f"(proven coverage at least 1 - 2 alpha; {model.n_train_} training rows per fold "
+            f"model, {model.n_conformal_} calibration rows)"
+        )
     notes = (
-        f"JointRegressor(method={method!r}); members={info['Members']}, "
+        f"{what}; members={info['Members']}, "
         f"weights={info['StackingWeights']}, marginals={info['MarginalEngine']}, "
         f"rung={info['ChosenRung']}, "
         f"dependence={info['DependenceScores']}, recal_scale={info['RecalScale']}"
@@ -1671,7 +1690,13 @@ def weighted_group_check(ctx: _Ctx) -> dict[str, Any]:
 
 
 # -------------------------------------------------------------------- rows
-_TR = [f"tr_JointRegressor_{m}" for m in ("auto", "gaussian", "mixture", "flow", "sklar", "energy")]
+_TR = [
+    f"tr_JointRegressor_{m}"
+    for m in ("auto", "gaussian", "mixture", "flow", "sklar", "energy", "cv5")
+]
+# The cross-fitted row is for small samples: five fold models, five times the scoring work.
+CV_ROW = "tr_JointRegressor_cv5"
+CV_MAX_TRAIN = 1000
 _LADDER = [f"ladder_{r}" for r in _RUNGS]
 _ADAPTERS = [
     "adapter_GaussianMarginals",
@@ -1712,6 +1737,7 @@ FLOW_SAMPLED = (
     "tr_JointRegressor_auto",
     "tr_JointRegressor_flow",
     "tr_JointRegressor_sklar",
+    "tr_JointRegressor_cv5",
     "ladder_FlowDependence",
     "adapter_DensityEnsemble",
 )
@@ -1816,6 +1842,8 @@ class JointRegressionSuite(HarnessRunner):
     def method_notes(self, method: str) -> str:
         if method in _NOTES:
             return _NOTES[method]
+        if method == CV_ROW:
+            return "JointRegressor(cv=5): cross-fitted fold models and a cross-conformal region"
         if method in _TR:
             return f"JointRegressor(method={method.removeprefix('tr_JointRegressor_')!r})"
         if method in _LADDER:
@@ -1843,6 +1871,13 @@ class JointRegressionSuite(HarnessRunner):
             t0 = perf_counter()
             out = weighted_group_check(ctx)
             return {**out, "train_s": 0.0, "eval_s": perf_counter() - t0}
+        if method == CV_ROW and len(ctx.data["train"]["x"]) > CV_MAX_TRAIN:
+            return {
+                "train_s": None,
+                "eval_s": None,
+                "_skip": f"skipped: the cross-fitted row runs on at most {CV_MAX_TRAIN} training "
+                f"rows ({len(ctx.data['train']['x'])} here); it is meant for small samples",
+            }
         if method == "ngboost_MVN" and ctx.d > NGBOOST_MAX_D:
             return {
                 "train_s": None,
