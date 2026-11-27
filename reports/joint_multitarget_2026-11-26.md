@@ -16,16 +16,17 @@ changes listed in section 2.
   (`NLLGapSE`, about 0.02 to 0.04 nats on the 3- and 4-target synthetic designs) are not
   differences.
 - `joint_regression` scores at most 1,000 test rows per job (`JOINT_MAX_TEST=1000`).
-- One of 25 jobs is missing: `joint_regression / mt_scm20d` was stopped after five hours
-  (its flow rows do not finish at 16 targets, section 3) and resubmitted without the
-  pure-flow rows (run `release_20261126_1828`, library `8d64ef0`). Nothing below speaks
-  for it.
+- `joint_regression / mt_scm20d` (16 targets) did not finish in these runs. It is in
+  section 4.4, from a later run on library `a5c0d71`, together with the re-runs of the
+  8- and 32-target jobs after the sampling changes; the tables of section 4 before 4.4
+  do not include it.
 - Two real sets have repeated target values (a price cap, rounding), on which a log score
   partly measures how sharply a model spikes; section 4.3 separates the two.
 - Section 4.2 is a later run on library `8d64ef0`, the only one with three seeds.
-- `joint_nuisance_d32` ran without the three rows that sample only from a flow
-  (`tr_JointRegressor_flow`, `ladder_FlowDependence`, `adapter_DensityEnsemble`); see
-  section 3.
+- In the tables before section 4.4, `joint_nuisance_d32` ran without the three rows that
+  sample only from a flow (`tr_JointRegressor_flow`, `ladder_FlowDependence`,
+  `adapter_DensityEnsemble`), which did not finish then. Section 4.4 has every row, and
+  they change the reading of 32 targets (finding 6).
 - `tr_JointRegressor_*` rows are the estimator out of the box. It holds out 25% of the
   rows it is given (validation, recalibration, conformal calibration); the hand-written
   rows train on 85% and the suite gives them separate calibration rows.
@@ -40,6 +41,8 @@ changes listed in section 2.
    (`joint_nongauss` 0.30 against 0.27, about one standard error; `mt_enb` 2.22 against
    1.59; `mt_jura` 6.02 against 5.97), and seventh of 21 on `joint_nuisance_d32` (finding
    6). Its 90% conformal regions cover 0.88 to 0.93 except on `mt_jura` (0.81, finding 7).
+   On `mt_scm20d` (16 targets, section 4.4) it is second of 25 rows with a density, again
+   behind the 3-flow ensemble row (86.64 against 86.18), and its region covers 0.906.
 2. **Nuisance parameters (`marginal_ratio`, 50,000 simulations, 2 parameters of
    interest).** With 2 to 254 nuisance parameters, and on the nonlinear design with 14,
    `MarginalRatioEstimator` and `JointRegressor` trained on the interest parameters are
@@ -72,11 +75,15 @@ changes listed in section 2.
    log score (0.418; sbi NSF 0.566, torchregress NSF 0.606) and ties on energy and
    variogram scores, but takes 5,717 s to fit against 370 to 500 s for a single flow.
    pzflow and sbi's own NPE trainer are skipped by the suite at this size.
-6. **Many targets favour simple models.** On `joint_nuisance_d32` (4,000 rows) Gaussian
-   marginals with a Gaussian copula are 5.8 nats from the oracle, the quantile-grid
-   Gaussian copula 7.9, the default 10.6, a hand-written Gaussian MLP 13.0, the mixture
-   dependence rung 26.9. The default's Sklar member chooses mixture marginals there,
-   which cost about 0.1 nats per target against Gaussian ones.
+6. **At 32 targets the flow rows win, and the default was not training one.** The first
+   table of `joint_nuisance_d32` (4,000 rows) had no flow rows, because they did not
+   finish, and read as "simple models win": Gaussian marginals with a Gaussian copula 5.8
+   nats from the oracle, the default 10.6, a hand-written Gaussian MLP 13.0. With every
+   row (section 4.4) the 3-flow ensemble is at 2.8 and a single flow head at 4.4. The
+   default trained no flow head above 16 targets; with that limit at 32 (library
+   `6dcd066`) it is at 3.3, second of 24. Its Sklar member still chooses mixture
+   marginals there, which cost about 0.1 nats per target against Gaussian ones
+   (`adapter_MixtureMarginals` 11.5 against `adapter_GaussianMarginals` 5.8).
 7. **Small real sets are the weak spot of the single split.** On `mt_enb` (410 training
    rows) the default is at 2.22 nats against 1.59 for the 3-flow ensemble row; reproduced
    locally, single flow members range over 1.7 to 2.7 nats across seeds in both
@@ -110,6 +117,8 @@ changes listed in section 2.
 | `mt_rf1`: the default and its Gaussian head raised `linalg.cholesky: not positive-definite` | Jittered Cholesky in `GaussianJoint` and `MahalanobisScore` (`3c11d77`) | Both rows run in the re-run |
 | `mt_rf1`: one test row with a feature 178 standard deviations out; log densities of -1e11 | `JointRegressor(clip_features=True)` clamps features to the training range (`3c11d77`) | Mixture head 30.4 before, 9.8 after; Sklar 54.0 and 7.3; the default 6.9. The suite's hand-written rows have no clamp and still explode on that row (`torch_MVN_MLP` 2e23, quantile ladder 2,175, copula spline 1,975) |
 | `density_parity`: the default second to sbi's NSF on `california_housing` (0.180 against 0.122) and `mt_rf1` (-16.76 against -17.13) on library `40062c7` | None aimed at it; re-run on `8d64ef0` | 0.135 and -17.75; every other row, and the default on the other sets, reproduce to three decimals. The feature clamp (`3c11d77`) is the likely cause; not isolated |
+| Evaluation dominated by draws: 80 minutes for the default at 8 targets, flow rows not finishing at 16 and 32 | Each conditioner unit and each target's spline evaluated once per draw; Monte Carlo moments kept per predictive; Gaussian-mixture quantiles in closed Gaussian form (`a5c0d71`) | Section 4.4: the 8-target job from 12,455 s to 1,319 s, the default's evaluation from 4,795 s to 244 s; the 16- and 32-target jobs finish with every row |
+| The default trained no flow head above 16 targets, and at 32 the flow rows are the best | `method="auto"` trains its flow head up to 32 targets (`6dcd066`) | Default on `joint_nuisance_d32`: 10.6 to 3.3 nats from the oracle, energy score 2.701 to 2.578 (oracle 2.561); fit 51 s to 155 s, evaluation in this suite 246 s to 1,136 s |
 | Small samples (finding 7) | `JointRegressor(cv=K)`: cross-fitted fold models, cross-conformal regions (after these runs) | Coverage range over seeds 0.75-0.97 to 0.92-0.96 on `mt_jura`; proven guarantee 1 - 2 alpha, not 1 - alpha |
 
 Tried and not adopted: coupling spline flows (`passes=2`) instead of autoregressive ones,
@@ -120,14 +129,16 @@ worse (0.70 to 1.0 nats against 0.32).
 
 ## 3. Open problems
 
-- **Flow sampling at many targets.** The autoregressive flow needs one pass per target
-  and per layer to sample, and every sampled score needs hundreds of draws per row. At 32
-  targets one such row took more than 15 minutes on 100 test rows and the session died
-  without an error (most likely memory, 32 GB); at 8 targets the default's evaluation in
-  this suite took 80 minutes. `joint_regression / mt_scm20d` (16 targets) had not
-  finished after four hours.
-- **Many targets**: finding 6; the engine and rung choices should prefer simple models
-  when targets are many and rows few.
+- **Cost at many targets** (section 4.4): after the sampling changes the 32-target job
+  takes an hour with every row and the 16-target one 1.7 hours, of which one hour is the
+  fit of `ngboost_MVN`. With its flow head the default's evaluation in this suite takes
+  19 minutes at 32 targets (six scores on 2,000 rows). Beyond 32 targets nothing has
+  been measured, and the default trains no flow head there.
+- **Marginals at many targets**: the default's Sklar member chooses mixture marginals at
+  32 targets where Gaussian ones are 0.1 nats per target better (finding 6).
+- **Energy score on `mt_scm20d`**: the default is second on log score and behind every
+  quantile-marginal row and engression on the energy score (275.9 against 234 to 256
+  and 220.5); not diagnosed.
 - **Fit time of the default at scale**: 95 minutes on a million rows with one copy per
   head; three copies are now the default.
 - **Small samples**: finding 7; cross-fitting steadies coverage but not density.
@@ -789,6 +800,116 @@ sets, not a general statement about the libraries. The three NSF rows share the 
 and the trainer, so their differences come from the spline implementations and their
 defaults (bin count, tail bound, minimum bin width), which this run does not separate.
 
+### 4.4 Many targets after the sampling changes (library `a5c0d71`)
+
+Run `release_20261126_2058`: the four `joint_regression` jobs with 8, 16 and 32 targets,
+every row, seed 0, 1,000 test rows. Profiling the suite had shown that 98% of the
+evaluation time of the default at 8 targets was the inverse of the autoregressive flow,
+and 97% of the Sklar row's at 32 targets the quantile solver of its mixture marginals;
+library `a5c0d71` evaluates each conditioner unit and each target's spline once per
+draw, keeps Monte Carlo moments per predictive and solves Gaussian-mixture quantiles in
+closed Gaussian form.
+
+**Seconds per job (fit plus evaluation, summed over rows) and per row (evaluation)**
+
+| | `joint_nuisance_d8` | `mt_rf1` (8 targets) | `joint_nuisance_d32` |
+|:--|:-:|:-:|:-:|
+| library before | `40062c7` | `3c11d77` | `40062c7` |
+| job, rows that ran before | 12,455 to 1,319 | 8,024 to 2,606 | 4,906 to 1,443 |
+| job, every row | 1,319 | 2,606 | 3,580 (did not finish before) |
+| `tr_JointRegressor_auto` | 4,795 to 244 | 2,410 to 266 | 1,614 to 246 |
+| `adapter_DensityEnsemble` | 3,744 to 253 | 1,858 to 239 | did not finish to 988 |
+| `tr_JointRegressor_flow` | 1,398 to 132 | 758 to 127 | did not finish to 526 |
+| `ladder_FlowDependence` | 1,345 to 114 | 678 to 99 | did not finish to 447 |
+| `adapter_MixtureMarginals` | 455 to 64 | 265 to 61 | 1,181 to 222 |
+| `tr_JointRegressor_sklar` | 12 to 8 | 285 to 72 | 1,258 to 291 |
+
+On `mt_rf1`, where the library was otherwise the same, every log score and energy score
+of the re-run equals the earlier one to three decimals. `mt_scm20d` (16 targets) finished
+for the first time: 6,120 s over its rows, of which 3,504 s are the fit of `ngboost_MVN`;
+the default takes 101 s to fit and 536 s to evaluate.
+
+**`joint_nuisance_d32` with every row: log-score gap to the oracle (nats), energy score, seconds**
+
+| Method | gap | ES | fit s | eval s |
+|:--|:-:|:-:|:-:|:-:|
+| adapter_DensityEnsemble | 2.77 | 2.591 | 110 | 988 |
+| tr_JointRegressor_auto, flow head included (library `6dcd066`) | 3.30 | 2.578 | 155 | 1136 |
+| tr_JointRegressor_flow | 4.39 | 2.617 | 28 | 526 |
+| adapter_GaussianMarginals | 5.84 | 2.608 | 24 | 4 |
+| ladder_GaussianCopula | 7.85 | 2.613 | 24 | 21 |
+| ladder_AffineGaussianCopula | 7.96 | 2.616 | 24 | 21 |
+| ladder_ConditionalGaussianCopula | 8.12 | 2.615 | 25 | 20 |
+| adapter_BinnedMarginals | 8.18 | 2.611 | 24 | 21 |
+| ladder_FlowDependence | 8.28 | 2.605 | 39 | 447 |
+| adapter_CopulaSpline | 10.21 | 2.736 | 10 | 34 |
+| tr_JointRegressor_auto | 10.60 | 2.701 | 51 | 246 |
+| adapter_MixtureMarginals | 11.54 | 2.645 | 4 | 222 |
+| tr_JointRegressor_sklar | 11.83 | 2.660 | 30 | 291 |
+| adapter_SampleMarginals | 12.80 | 2.641 | 24 | 22 |
+| torch_MVN_MLP | 13.03 | 3.040 | 6 | 6 |
+| recal_Latent | 14.95 | 3.662 | 3 | 4 |
+| recal_Scale | 15.13 | 3.657 | 3 | 3 |
+| tr_JointRegressor_gaussian | 15.29 | 3.656 | 3 | 4 |
+| baseline_UnconditionalGaussian | 19.15 | 5.105 | 0 | 3 |
+| recal_Marginal | 20.23 | 3.647 | 3 | 36 |
+| tr_JointRegressor_mixture | 24.74 | 2.631 | 3 | 10 |
+| ladder_MixtureDependence | 26.89 | 2.649 | 25 | 22 |
+| ladder_AffineIndependence | 35.52 | 2.742 | 24 | 21 |
+| ladder_Independence | 35.55 | 2.732 | 24 | 21 |
+| recal_None | 47.80 | 3.943 | 3 | 3 |
+| oracle_truth | 0.00 | 2.561 | – | 4 |
+| tr_JointRegressor_energy | – | 2.594 | 3 | 4 |
+| engression | – | 2.595 | 13 | 3 |
+| ladder_SchaakeShuffle | – | 2.593 | 24 | 7 |
+
+The table of 32 targets in section 4 had no flow rows, and finding 6 read it as "simple
+models win". With them, the three-flow ensemble is first and the single flow head second.
+The default of `a5c0d71` trains no flow head above 16 targets (a limit set for the cost
+of sampling) and is tenth of 24; with the limit at 32 (library `6dcd066`, job `d2-auto32`,
+same data and seed) it is second, its stack putting 0.997 of the weight on the flow
+copies, with 88.2% coverage of the 90% region (90.2% for the interest pair).
+
+**`mt_scm20d` (16 targets, 4,782 training rows): negative log density, energy score, 90% region, seconds**
+
+| Method | NLL | ES | region coverage | median log volume | fit s | eval s |
+|:--|:-:|:-:|:-:|:-:|:-:|:-:|
+| adapter_DensityEnsemble | 86.18 | 252.7 | – | – | 61 | 455 |
+| tr_JointRegressor_auto | 86.64 | 275.9 | 0.906 | 91.2 | 101 | 536 |
+| tr_JointRegressor_flow | 87.77 | 278.3 | 0.929 | 93.3 | 22 | 251 |
+| adapter_CopulaSpline | 89.33 | 355.1 | – | – | 6 | 15 |
+| adapter_MixtureMarginals | 90.63 | 239.4 | – | – | 5 | 120 |
+| recal_Latent | 90.85 | 413.3 | – | – | 2 | 5 |
+| tr_JointRegressor_sklar | 91.37 | 274.4 | 0.922 | 98.3 | 29 | 164 |
+| recal_Marginal | 91.73 | 411.8 | – | – | 2 | 18 |
+| recal_Scale | 91.83 | 414.4 | – | – | 2 | 4 |
+| tr_JointRegressor_gaussian | 91.94 | 415.0 | 0.925 | 95.8 | 2 | 4 |
+| torch_MVN_MLP | 92.48 | 401.9 | – | – | 2 | 5 |
+| tr_JointRegressor_mixture | 92.99 | 338.2 | 0.881 | 99.4 | 3 | 6 |
+| ladder_FlowDependence | 96.22 | 241.6 | – | – | 46 | 200 |
+| ngboost_MVN | 96.33 | 516.3 | – | – | 3504 | 20 |
+| ladder_AffineGaussianCopula | 97.44 | 255.6 | – | – | 38 | 12 |
+| ladder_ConditionalGaussianCopula | 97.47 | 269.8 | – | – | 39 | 12 |
+| ladder_MixtureDependence | 99.17 | 251.3 | – | – | 39 | 12 |
+| baseline_UnconditionalGaussian | 99.24 | 694.3 | – | – | 0 | 4 |
+| ladder_AffineIndependence | 100.72 | 269.4 | – | – | 38 | 12 |
+| adapter_SampleMarginals | 101.76 | 234.5 | – | – | 38 | 12 |
+| ladder_GaussianCopula | 102.23 | 234.2 | – | – | 38 | 12 |
+| adapter_BinnedMarginals | 103.68 | 234.4 | – | – | 38 | 11 |
+| ladder_Independence | 104.95 | 234.6 | – | – | 38 | 12 |
+| adapter_GaussianMarginals | 108.31 | 242.7 | – | – | 38 | 4 |
+| recal_None | 113.14 | 446.5 | – | – | 2 | 4 |
+| engression | – | 220.5 | – | – | 16 | 5 |
+| ladder_SchaakeShuffle | – | 235.1 | – | – | 38 | 5 |
+| tr_JointRegressor_energy | – | 261.7 | 0.915 | 111.9 | 6 | 5 |
+
+The default has the second-best log score (86.64 against 86.18 for the three-flow
+ensemble row) and a region that covers 90.6%. Its energy score (275.9) is behind the
+quantile-marginal rows (234 to 256) and engression (220.5): on this set the rows built on
+pinball-trained marginals draw better than the rows chosen by log score, whatever their
+dependence model. The targets are in their own units, so a few large-scale targets weigh
+most in that score.
+
 ## 5. Reproduce
 
 ```bash
@@ -802,6 +923,14 @@ The foundation-model group needs its fixed 64 GB (do not pass `FLEX=1`: a flexib
 is capped at 32 GB and died on `mt_scm20d`). For `joint_nuisance_d32` pass `JOINT_METHODS`
 without the three pure-flow rows. Result files:
 `/arc/projects/astroai/torchregress/harness/runs/<run>/<group>/`.
+
+Section 4.4:
+
+```bash
+FLEX=1 RUN_GROUPS="tabular" JOINT_MAX_TEST=1000 SEEDS=0 TAB_REPLICAS=4 \
+  JOB_FILTER='^joint_regression (joint_nuisance_d8|joint_nuisance_d32|mt_scm20d|mt_rf1)$' \
+  scripts/canfar_launch_release.sh launch
+```
 
 Section 4.3 (needs sbi installed in the environment, as the release jobs do):
 
