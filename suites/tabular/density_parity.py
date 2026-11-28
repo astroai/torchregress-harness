@@ -47,6 +47,15 @@ joint 90% HPD coverage (truth inside the density's 90% highest-density
 region, from the log-density of samples); mean marginal PIT KS; and CorrErr,
 the mean absolute gap between the empirical residual correlation and the
 average predicted conditional correlation (multi-target only).
+
+Repeated target values (a censoring cap, rounding) let a continuous density
+gain log likelihood without bound by spiking on values seen in training, so a
+raw NLL on such a set partly measures how sharply a model spikes.  Every row
+with a density therefore also reports ``ShareTiedRows`` (test rows with at
+least one target equal to a training value of that target) and ``NLLUntied``
+(the NLL of the other test rows).  On a set without ties the two NLLs agree;
+where they differ, compare methods on both (``tools/diagnose_density_ties.py``
+refits on dequantised targets for the full picture).
 """
 
 from __future__ import annotations
@@ -206,6 +215,21 @@ def _fit_shared(
 def _pairwise_mean_dist(S: torch.Tensor, p: float = 1.0) -> torch.Tensor:
     """E||X - X'||^p over sample pairs, per row: S is [N, S, D] -> [N]."""
     return torch.cdist(S, S).pow(p).mean(dim=(1, 2))
+
+
+def _tie_scores(
+    y_train: np.ndarray, y_test: np.ndarray, lp_true: np.ndarray | None
+) -> dict[str, float | None]:
+    """Share of test rows repeating a training target value, and the NLL of the other rows."""
+    tied = np.zeros(len(y_test), dtype=bool)
+    for j in range(y_test.shape[1]):
+        tied |= np.isin(y_test[:, j], y_train[:, j])
+    has_lp = lp_true is not None and bool(np.all(np.isfinite(lp_true)))
+    untied = ~tied
+    return {
+        "ShareTiedRows": float(tied.mean()),
+        "NLLUntied": float(-np.mean(lp_true[untied])) if has_lp and untied.any() else None,
+    }
 
 
 def _scores(
@@ -827,6 +851,7 @@ class DensityParitySuite(HarnessRunner):
                     t1 = perf_counter()
                     lp, samples, lp_s = self._log_prob_and_sample(state, Xte, Yte, n_s)
                 scores = _scores(Yte, samples, lp, lp_s)
+                scores.update(_tie_scores(Y, Yte, lp))
                 if method == "torchregress_CopulaSpline":
                     scores.update(self._copula_marginal_checks(state, Xte, Yte, cfg.seed))
                 dump_dir = os.environ.get(DUMP_ENV)
