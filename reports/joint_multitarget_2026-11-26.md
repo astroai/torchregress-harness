@@ -18,6 +18,10 @@ changes listed in section 2.
   sections, differences smaller than the standard errors quoted in the result files
   (`NLLGapSE`, about 0.02 to 0.04 nats on the 3- and 4-target synthetic designs) are not
   differences.
+- Section 4.7 (library `5be8416`, harness `8d499a6`, three seeds) measures the optional
+  point model `location="mse"` against the same rows without it on all ten
+  `joint_regression` sets, and the smaller batch on small sets, which the harness now
+  applies to every trained row. On `mt_enb` and `mt_jura` it supersedes 4.2 and 4.5.
 - `joint_regression` scores at most 1,000 test rows per job (`JOINT_MAX_TEST=1000`).
 - `joint_regression / mt_scm20d` (16 targets) did not finish in these runs. It is in
   section 4.4, from a later run on library `a5c0d71`, together with the re-runs of the
@@ -123,6 +127,16 @@ changes listed in section 2.
    spread. Library `9420ed4` bounds mixture components by the range of the training
    targets: the energy score is back to 0.09 in every seed, at a cost of 0.12 nats of
    log score on that set, and section 4.5 is on the bounded library.
+11. **A point model first helps single heads, not the default (section 4.7).** With
+   `location="mse"` (five cross-fitted squared-error networks, the heads on their
+   residuals) a single Gaussian head has a better log score in every seed on nine of ten
+   sets and a single Sklar head on seven, and every head's energy score on `mt_scm20d`
+   falls to about 240 (the default's from 279). The stacked default without it has the
+   better mean log score on all ten sets, by 0.01 to 1.5 nats, and better than every head
+   with a point model, so the option stays off and is not added to the stack. On the two
+   small real sets, batches small enough for 8 steps per epoch (for every row) move the
+   default from 2.41 to 1.74 nats on `mt_enb` (second or third of 30 rows) and from 5.85
+   to 5.64 on `mt_jura` (second in every seed, behind `cv=5`).
 
 ## 2. What these runs changed in the library
 
@@ -1210,6 +1224,104 @@ in either suite.
 One value outside those rows differs: `tr_Sklar+ConditionalGaussianCopula+TabICL` in `fm_multitarget` on `mt_rf1`, seed 1 (NLL 14.24 to 10.15).
 It contains no mixture head and is not explained; it is a foundation-model row computed on a GPU.
 
+### 4.7 A point model first (`location="mse"`) and a batch for small sets (library `5be8416`, harness `8d499a6`)
+
+Runs `release_20261128_0028` (`mt_enb`, `mt_jura`, every row; `density_parity` on
+`energy_efficiency`, `mt_enb`, `mt_jura`, the `JointRegressor()` row only),
+`release_20261128_0030` (six sets, the eight estimator rows below) and
+`release_20261128_0031`, `_0032`, `_0034` (`joint_nuisance_d32` and `mt_scm20d`, one seed
+each, the same eight rows). Three seeds, at most 1,000 test rows per job.
+
+Two changes are measured.
+
+- **A smaller batch on small sets.** The harness gives every trained row the batch of
+  256 halved while an epoch of its training split has fewer than 8 steps, down to 16: 32
+  on `mt_enb` (410 training rows), 16 on `mt_jura` (193), 256 elsewhere. It is the rule
+  of `JointRegressor(batch_size="auto")`, applied to all rows so that none gets more
+  optimiser steps than another; only the two small sets change.
+- **`location="mse"`.** Rows `tr_JointRegressor_loc_{auto,gaussian,flow,sklar}` are the
+  rows without the prefix with a point model first: five squared-error networks, each
+  trained without one fifth of the training rows; a training row's residual comes from
+  the network that did not see it, every other row's from their average; the head models
+  the residuals in units of their out-of-fold spread. Each pair shares split, seed and
+  budget.
+
+**The default with and without a point model** (means over three seeds; the "best"
+column is the best mean log score of the four heads with a point model, which is the
+default with it on every set):
+
+| Set | default NLL | with point model | best NLL with a point model | default ES | with point model |
+|:--|:-:|:-:|:-:|:-:|:-:|
+| `joint_gauss_xcorr` | 0.891 | 0.913 | 0.913 | 0.408 | 0.412 |
+| `joint_heavy_tail` | 3.359 | 3.398 | 3.398 | 0.842 | 0.855 |
+| `joint_missing` | 0.924 | 0.938 | 0.938 | 0.407 | 0.410 |
+| `joint_nongauss` | 23.61 | 23.62 | 23.62 | 853.4 | 859.7 |
+| `joint_nuisance_d8` | 1.292 | 1.870 | 1.870 | 1.384 | 1.410 |
+| `joint_nuisance_d32` | -6.038 | -4.758 | -4.758 | 2.601 | 2.635 |
+| `mt_enb` | 1.736 | 2.554 | 2.554 | 0.812 | 0.952 |
+| `mt_jura` | 5.636 | 6.041 | 6.041 | 4.051 | 4.329 |
+| `mt_rf1` | 6.808 | 8.351 | 8.351 | 3.100 | 3.147 |
+| `mt_scm20d` | 86.79 | 87.80 | 87.80 | 278.9 | 238.0 |
+
+**Per head, over the ten sets** (sets where the point model is better in every seed /
+worse in every seed / mixed; validation: dataset-seeds, of 30, where the head's own
+validation log score picks the variant with the better test log score):
+
+| Head | log score | energy score | validation picks the better | fit time with / without (median) |
+|:--|:-:|:-:|:-:|:-:|
+| `auto` (default) | 0 / 7 / 3 | 1 / 8 / 1 | – | 0.57 |
+| `gaussian` | 9 / 0 / 1 | 6 / 2 / 2 | 23 | 3.6 |
+| `flow` | 2 / 6 / 2 | 4 / 1 / 5 | 24 | 1.2 |
+| `sklar` | 7 / 1 / 2 | 6 / 1 / 3 | 27 | 1.0 |
+
+Reading:
+
+1. **Not on by default.** The default's mean log score is worse on every set (in every
+   seed on seven), by 0.01 to 0.04 nats on four synthetic designs and by 0.4 to 1.5 nats
+   on `joint_nuisance_d8`, at 32 targets and on the four real sets. Its energy score is
+   worse in every seed on eight sets, mixed on `mt_rf1` and better only on `mt_scm20d`
+   (279 to 238), the set whose poor energy score prompted the option.
+2. **Not inside the stack either, on this evidence.** No head with a point model reaches
+   the default's mean log score on any of the ten sets, so stacking them with the plain
+   heads could gain only from mixing, at five more network fits per member. This is an
+   inference from the paired rows, not a run of such a stack.
+3. **Where it helps.** A single Gaussian head (better log score in every seed on nine
+   sets; on `joint_nuisance_d32` from 5.81 to -3.58) and a single Sklar head (seven
+   sets), whose centres are the least accurate; on `mt_scm20d` every head's energy score
+   comes to 238 to 243. The flow head, whose centre is already good, mostly loses log
+   score. One failure: the Gaussian head on `mt_rf1`, seed 0, goes from 11.8 to 37.1
+   nats with a point model (13.7 and 9.2 in the other seeds); not investigated.
+4. **Coverage holds.** Mean 90% region coverage over the 30 dataset-seeds is 0.888 to
+   0.895 per head with a point model against 0.893 to 0.902 without; the lowest single
+   values with it (0.79) are on `mt_jura`, where the estimator calibrates on 19
+   conformal rows (without it, 0.71 there).
+5. **Choosing per head by validation** recovers the better variant in 23 to 27 of 30
+   cases; its misses cost up to 1.2 nats (the Gaussian head on `mt_jura`, where
+   validation kept the plain head in all three seeds and the point model was better by
+   1.2).
+
+**The smaller batch on the small sets** (the default, `tr_JointRegressor_auto`; ranks
+among all rows of the suite, which all use the smaller batch now; the "before" columns
+are section 4.5, batch 256):
+
+| Set | log score before | now | rank now | energy score before | now | rank now |
+|:--|:-:|:-:|:-:|:-:|:-:|:-:|
+| `mt_enb` | 2.22, 2.50, 2.52 | 1.64, 1.80, 1.77 | 3, 2, 2 of 30 | 1.22, 1.55, 1.39 | 0.79, 0.86, 0.79 | 2, 3, 2 of 33 |
+| `mt_jura` | 6.02, 5.69, 5.83 | 5.65, 5.66, 5.60 | 2, 2, 2 of 30 | 4.12, 3.69, 4.13 | 4.04, 4.02, 4.09 | 9, 6, 10 of 33 |
+
+Every trained row moves with the batch: on `mt_enb` the 3-flow ensemble row from 1.91 to
+1.62 (it is first in two seeds), the torch MVN network from 3.35 to 2.73, the ladder
+rungs by 0.5 to 1.1; on `mt_jura` `tr_JointRegressor_cv5` from 5.71 to 5.55 (first in
+every seed). The default's fit takes 49 s against 19 s on `mt_enb` and 18 s against 5 s
+on `mt_jura`. Coverage of the default's region on `mt_jura` stays as variable as before
+(0.74, 0.99, 0.85; `cv5`: 0.96 to 0.97).
+
+In `density_parity` only the `JointRegressor()` row was re-run (the other rows do not
+use the estimator, and their code did not change): log score -2.75 to -3.10 on
+`energy_efficiency`, -2.81 to -3.16 on `mt_enb` and 1.33 to 1.21 on `mt_jura` (means
+over three seeds), the best of the 15 rows of section 4.5 in every seed on all three
+sets; energy score 0.105 to 0.081, 0.096 to 0.075 and 0.527 to 0.519.
+
 ## 5. Reproduce
 
 ```bash
@@ -1238,6 +1350,23 @@ done
 RUN_GROUPS="fm" SEEDS=0,1,2 FM_REPLICAS=2 JOB_FILTER='^fm_multitarget ' scripts/canfar_launch_release.sh launch
 TORCHREGRESS_DENSITY_METHODS=torchregress_JointRegressor \
   python tools/run_all.py --suites density_parity --datasets mt_rf1 --seed 2 --epochs 60 --output out.json
+```
+
+Section 4.7 (the pairs: `JOINT_METHODS` is the eight rows `tr_JointRegressor_{auto,gaussian,flow,sklar}`
+and `tr_JointRegressor_loc_{auto,gaussian,flow,sklar}`, comma-separated):
+
+```bash
+FLEX=1 RUN_GROUPS="tabular" SEEDS=0,1,2 TAB_REPLICAS=5 JOINT_MAX_TEST=1000 \
+  DENSITY_METHODS=torchregress_JointRegressor \
+  JOB_FILTER='^joint_regression (mt_enb|mt_jura)$|^density_parity (energy_efficiency|mt_enb|mt_jura)$' \
+  scripts/canfar_launch_release.sh launch
+FLEX=1 RUN_GROUPS="tabular" SEEDS=0,1,2 TAB_REPLICAS=6 JOINT_MAX_TEST=1000 JOINT_METHODS="$PAIRS" \
+  JOB_FILTER='^joint_regression (joint_gauss_xcorr|joint_heavy_tail|joint_missing|joint_nongauss|joint_nuisance_d8|mt_rf1)$' \
+  scripts/canfar_launch_release.sh launch
+for seed in 0 1 2; do
+  FLEX=1 RUN_GROUPS="tabular" SEEDS=$seed TAB_REPLICAS=2 JOINT_MAX_TEST=1000 JOINT_METHODS="$PAIRS" \
+    JOB_FILTER='^joint_regression (joint_nuisance_d32|mt_scm20d)$' scripts/canfar_launch_release.sh launch
+done
 ```
 
 Section 4.4:
