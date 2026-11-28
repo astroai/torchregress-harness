@@ -13,14 +13,17 @@ from suites.tabular.joint_regression import (
     ALPHA,
     DESIGNS,
     FLOW_SAMPLED,
+    LOCATION_ROWS,
     METHODS_ENV,
     MISSING_FRACTION,
     REAL_DATASETS,
     SHIFT,
     JointRegressionSuite,
+    budget_for,
     make_data,
     methods_for,
     oracle_predictive,
+    small_data_batch,
     true_params,
 )
 
@@ -338,6 +341,39 @@ def test_copula_spline_row_is_an_exact_density(
     if name == "joint_missing":
         # Exact masked density: the mask-aware Density score is calibrated with the mask.
         assert "Coverage90Masked_Density" in row
+
+
+@pytest.mark.parametrize(
+    ("n_train", "batch"),
+    [(100, 16), (217, 16), (462, 32), (1000, 64), (2047, 128), (2048, 256), (1_000_000, 256)],
+)
+def test_small_training_sets_get_at_least_eight_steps_per_epoch(n_train: int, batch: int) -> None:
+    assert small_data_batch(n_train) == batch
+    full = HarnessConfig(seed=0, epochs=300, smoke=False)
+    assert budget_for(full, n_train).batch_size == batch
+    assert budget_for(full).batch_size == 256  # no row count: the budget of large sets
+    if batch > 16:
+        assert n_train // batch >= 8
+    # the smoke budget is tiny on purpose and does not depend on the row count
+    assert budget_for(SMOKE, n_train).batch_size == budget_for(SMOKE).batch_size
+
+
+def test_location_rows_fit_a_point_model_and_pair_with_the_plain_rows(
+    smoke_rows: dict[str, list[dict]],
+) -> None:
+    rows = {_short(r): r for r in smoke_rows["joint_gauss_xcorr"]}
+    assert set(LOCATION_ROWS) <= set(rows)
+    for name in LOCATION_ROWS:
+        row, plain = rows[name], rows[name.replace("loc_", "")]
+        assert row["Location"] == "mse" and plain["Location"] is None
+        assert "location='mse'" in str(row["Notes"])
+        assert row["BatchSize"] == plain["BatchSize"] == budget_for(SMOKE).batch_size
+        # same split and budget: the two rows score the same test rows
+        assert row["NTest"] == plain["NTest"] and row["NTrain"] == plain["NTrain"]
+        assert math.isfinite(row["NLL"]) and math.isfinite(row["ES"])
+    # the Gaussian head stays Gaussian with a point model: closed-form diagnostics run
+    gaussian = rows["tr_JointRegressor_loc_gaussian"]
+    assert not str(gaussian.get("NEESVerdict", "failed")).startswith("failed")
 
 
 def test_method_groups_split_the_rows(monkeypatch: pytest.MonkeyPatch) -> None:

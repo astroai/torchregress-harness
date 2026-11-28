@@ -36,7 +36,10 @@ Real multi-target sets (no oracle): ``mt_enb``, ``mt_jura``, ``mt_rf1``,
 calibration and recalibration splits are carved from the training split.
 
 Rows (same training budget for every trained row: the estimator defaults,
-hidden (128, 128), at most 300 epochs, patience 30, batch 256):
+hidden (128, 128), at most 300 epochs, patience 30, batch 256; on a training split
+of fewer than 2,048 rows the batch is halved until an epoch has at least 8 steps,
+down to 16, for every trained row -- ``small_data_batch``, the floor that
+``JointRegressor(batch_size="auto")`` applies):
 
 * ``tr_JointRegressor_{auto,gaussian,mixture,flow,sklar,energy}`` -- the estimator
   with each method; Notes carry the members, stacking weights, validation log
@@ -47,6 +50,10 @@ hidden (128, 128), at most 300 epochs, patience 30, batch 256):
   five fold models, out-of-fold stacking and recalibration and a
   ``CrossConformalRegion`` (every row trains four models and calibrates the
   fifth); it runs on training sets of at most 1,000 rows and is skipped above.
+* ``tr_JointRegressor_loc_{auto,gaussian,flow,sklar}`` -- the same estimator with
+  ``location="mse"``: five cross-fitted squared-error networks give a point
+  prediction and the head models the residuals.  Each row is to be read against
+  the row of the same method without the prefix (same split, seed and budget).
 * ``ladder_{Independence,AffineIndependence,SchaakeShuffle,GaussianCopula,
   AffineGaussianCopula,ConditionalGaussianCopula,MixtureDependence,
   FlowDependence}`` (the
@@ -166,7 +173,10 @@ Caveats:
   every row's truth under MCAR).  ``Coverage90Masked_<score>`` (mask-aware
   scores only) is calibrated on the observed entries of every calibration row
   and evaluated on the observed test entries (the same-mechanism guarantee);
-  ``CoverageByMask*`` refers to it.  Estimator rows report the same pair as
+  ``CoverageByMask*`` refers to it.  ``LogVolume90Masked_<score>`` is reported
+  for the Mahalanobis score only: a masked density or max-residual threshold
+  depends on how many targets are observed and defines no set of complete rows
+  (the library refuses its volume).  Estimator rows report the same pair as
   ``RegionCoverage90`` / ``RegionCoverage90Masked``.  The ladder, adapters and
   baselines train on complete rows only.
 * The weighted / Mondrian check row scores the complete targets.
@@ -182,7 +192,7 @@ import warnings
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from time import perf_counter
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import torch
@@ -290,7 +300,21 @@ class Budget:
     engression_epochs: int = 300
 
 
-def budget_for(cfg: HarnessConfig) -> Budget:
+def small_data_batch(n_train: int, batch: int = 256) -> int:
+    """``batch``, halved while an epoch of ``n_train`` rows has fewer than 8 steps (floor 16).
+
+    Early stopping counts epochs: with 300 training rows and batches of 256 an epoch is
+    two steps, and a patience of 30 epochs ends training after 60 steps without progress.
+    The rule is the small-data half of ``JointRegressor(batch_size="auto")`` and is
+    applied to every trained row, so no row gets more optimiser steps than another.
+    """
+    while batch > 16 and n_train < 8 * batch:
+        batch //= 2
+    return batch
+
+
+def budget_for(cfg: HarnessConfig, n_train: int | None = None) -> Budget:
+    """The shared budget; ``n_train`` (rows of the training split) sets the batch size."""
     if cfg.smoke:
         epochs = min(max(int(cfg.epochs), 1), 3)
         return Budget(
@@ -307,7 +331,8 @@ def budget_for(cfg: HarnessConfig) -> Budget:
             ngboost_trees=10,
             engression_epochs=epochs,
         )
-    return Budget(hidden=(128, 128), max_epochs=300, patience=30, batch_size=256)
+    batch = 256 if n_train is None else small_data_batch(n_train)
+    return Budget(hidden=(128, 128), max_epochs=300, patience=30, batch_size=batch)
 
 
 # ------------------------------------------------------------------ designs
@@ -687,6 +712,11 @@ def _fit_regressor(ctx: _Ctx, method: str) -> _Fitted:
         probe = model.region(train["x"][:2])
         if not isinstance(probe, CrossConformalRegion):
             raise TypeError(f"JointRegressor(cv=5).region gave {type(probe).__name__}")
+    elif method.startswith(LOCATION_PREFIX):
+        head = cast(Any, method.removeprefix(LOCATION_PREFIX))
+        model = JointRegressor(head, location="mse", **_regressor_kwargs(ctx)).fit(
+            train["x"], train["y"]
+        )
     else:
         model = JointRegressor(method, **_regressor_kwargs(ctx)).fit(train["x"], train["y"])
     weights = [] if model.weights_ is None else [round(float(w), 4) for w in model.weights_]
@@ -700,8 +730,12 @@ def _fit_regressor(ctx: _Ctx, method: str) -> _Fitted:
         "DependenceScores": {k: round(v, 4) for k, v in model.dependence_scores_.items()},
         "ChosenRung": model.dependence_,
         "RecalScale": None if model.scale_ is None else [round(float(s), 4) for s in model.scale_],
+        "BatchSize": int(model.batch_size_),
+        "Location": model.location,
     }
     what = "JointRegressor(cv=5)" if method == "cv5" else f"JointRegressor(method={method!r})"
+    if method.startswith(LOCATION_PREFIX):
+        what = f"JointRegressor(method={method.removeprefix(LOCATION_PREFIX)!r}, location='mse')"
     if method == "cv5":
         info["Folds"] = 5
         info["FoldChoices"] = model.fold_choices_
@@ -717,7 +751,11 @@ def _fit_regressor(ctx: _Ctx, method: str) -> _Fitted:
         f"dependence={info['DependenceScores']}, recal_scale={info['RecalScale']}"
     )
     return _Fitted(
-        model.predict, gaussian=(method == "gaussian"), info=info, notes=notes, model=model
+        model.predict,
+        gaussian=(method in ("gaussian", f"{LOCATION_PREFIX}gaussian")),
+        info=info,
+        notes=notes,
+        model=model,
     )
 
 
@@ -1415,6 +1453,11 @@ def default_score(pred: JointPredictive, missing: bool) -> str:
 
 
 def _volume(region: Any, n_samples: int) -> tuple[float | None, float | None, float]:
+    # A region calibrated with missing targets by a score whose values depend on how many
+    # targets are observed (density, max residual) has no set of complete rows: the library
+    # refuses its volume, and none is reported.
+    if not getattr(region, "covers_complete_rows", True):
+        return None, None, 1.0
     est, se = region.log_volume(n_samples)
     est, se = est.double().cpu(), se.double().cpu()
     finite = torch.isfinite(est)
@@ -1690,9 +1733,16 @@ def weighted_group_check(ctx: _Ctx) -> dict[str, Any]:
 
 
 # -------------------------------------------------------------------- rows
+# ``location="mse"`` rows: a cross-fitted point model first, the head on its residuals.
+LOCATION_PREFIX = "loc_"
+LOCATION_HEADS = ("auto", "gaussian", "flow", "sklar")
+LOCATION_ROWS = tuple(f"tr_JointRegressor_{LOCATION_PREFIX}{m}" for m in LOCATION_HEADS)
 _TR = [
-    f"tr_JointRegressor_{m}"
-    for m in ("auto", "gaussian", "mixture", "flow", "sklar", "energy", "cv5")
+    *(
+        f"tr_JointRegressor_{m}"
+        for m in ("auto", "gaussian", "mixture", "flow", "sklar", "energy", "cv5")
+    ),
+    *LOCATION_ROWS,
 ]
 # The cross-fitted row is for small samples: five fold models, five times the scoring work.
 CV_ROW = "tr_JointRegressor_cv5"
@@ -1738,6 +1788,9 @@ FLOW_SAMPLED = (
     "tr_JointRegressor_flow",
     "tr_JointRegressor_sklar",
     "tr_JointRegressor_cv5",
+    "tr_JointRegressor_loc_auto",
+    "tr_JointRegressor_loc_flow",
+    "tr_JointRegressor_loc_sklar",
     "ladder_FlowDependence",
     "adapter_DensityEnsemble",
 )
@@ -1844,6 +1897,12 @@ class JointRegressionSuite(HarnessRunner):
             return _NOTES[method]
         if method == CV_ROW:
             return "JointRegressor(cv=5): cross-fitted fold models and a cross-conformal region"
+        if method in LOCATION_ROWS:
+            head = method.removeprefix("tr_JointRegressor_" + LOCATION_PREFIX)
+            return (
+                f"JointRegressor(method={head!r}, location='mse'): cross-fitted point model, "
+                "the head on its residuals"
+            )
         if method in _TR:
             return f"JointRegressor(method={method.removeprefix('tr_JointRegressor_')!r})"
         if method in _LADDER:
@@ -1937,7 +1996,8 @@ class JointRegressionSuite(HarnessRunner):
                 for m in methods_for(dataset_name)
             ]
         test_cap = _cap_test(data)
-        ctx = _Ctx(dataset_name, design, data, cfg, budget_for(cfg), _device())
+        budget = budget_for(cfg, len(data["train"]["x"]))
+        ctx = _Ctx(dataset_name, design, data, cfg, budget, _device())
         if design is not None:
             # The oracle density of the test rows, so a run without the oracle_truth row
             # (a job split) still reports NLLGapToOracle.
