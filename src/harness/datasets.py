@@ -6506,7 +6506,7 @@ DATASET_REGISTRY: dict[str, DatasetInfo] = {
         name="gz_decals5",
         category="image",
         n_features=-1,
-        n_samples=0,
+        n_samples=19099,
         description=(
             "Galaxy Zoo DECaLS GZD-5 vote fractions (8 targets, missing where the question "
             "was not asked) on the Zenodo part-1 images at 128 px. Staged on /arc; no "
