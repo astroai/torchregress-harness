@@ -73,7 +73,7 @@ Rows:
   ``cnn_CopulaSpline`` (``GaussianCopulaSplineHead``, exact masked NLL;
   ``as_joint`` -> ``CopulaSplineJoint``).
 * ``baseline_UnconditionalGaussian`` -- one Gaussian of the training
-  targets (pairwise-complete moments), the image ignored.
+  targets (maximum likelihood with missing entries, by EM), the image ignored.
 
 Every row gets split-conformal regions (``JointConformal`` with each
 applicable score, calibrated on the calibration split).
@@ -237,7 +237,7 @@ _BASELINE = "baseline_UnconditionalGaussian"
 _ALL = [*_EMBED_TR, *_EMBED_Q, _INTEREST_ROW, *_CNN, _BASELINE]
 
 _NOTES = {
-    _BASELINE: "one Gaussian of the training targets (pairwise-complete moments), image ignored",
+    _BASELINE: "one Gaussian of the training targets (maximum likelihood by EM), image ignored",
     _INTEREST_ROW: "JointRegressor('auto') on the frozen embeddings, targets of interest only",
     "embed_QuantileIndependent": (
         "QuantileNetworkEngine marginals on the frozen embeddings, independent targets"
@@ -274,6 +274,7 @@ class _Data:
     y_std: np.ndarray
     synthetic: bool = False
     test_groups: np.ndarray | None = None  # simulation of each test row (camels_mtot)
+    train_groups: np.ndarray | None = None  # simulation of each training row (camels_mtot)
 
     def mask(self, part: str) -> np.ndarray:
         return np.isfinite(self.y[part])
@@ -330,6 +331,7 @@ def _toy(cfg: HarnessConfig) -> dict[str, Any]:
         "source": _SOURCE_TOY,
         # Arbitrary blocks of 4 test rows: exercises the cluster-robust coverage errors.
         "test_groups": np.arange(sizes[3]) // 4,
+        "train_groups": np.arange(sizes[0]) // 4,
         "synthetic": True,
     }
 
@@ -367,15 +369,19 @@ def _real(name: str, cfg: HarnessConfig, splits: Any = None) -> dict[str, Any]:
     X, Y = np.asarray(s["X_train"]), np.asarray(s["y_train"], dtype=np.float32)
     images: dict[str, np.ndarray] = {}
     ys: dict[str, np.ndarray] = {}
+    train_groups: np.ndarray | None = None
     if "X_val" in s:
         Xv, Yv = np.asarray(s["X_val"]), np.asarray(s["y_val"], dtype=np.float32)
         half = len(Xv) // 2
         images.update(train=X, recal=Xv[:half], cal=Xv[half:])
         ys.update(train=Y, recal=Yv[:half], cal=Yv[half:])
     else:
-        tr, rec, cal = _carve(len(X), s.get("groups_train"), rng)
+        groups = s.get("groups_train")
+        tr, rec, cal = _carve(len(X), groups, rng)
         for part, rows in (("train", tr), ("recal", rec), ("cal", cal)):
             images[part], ys[part] = X[rows], Y[rows]
+        if groups is not None:
+            train_groups = np.asarray(groups)[tr]
     images["test"] = np.asarray(s["X_test"])
     ys["test"] = np.asarray(s["y_test"], dtype=np.float32)
     return {
@@ -387,6 +393,7 @@ def _real(name: str, cfg: HarnessConfig, splits: Any = None) -> dict[str, Any]:
         "source": str(s.get("_source_url", name)),
         "synthetic": False,
         "test_groups": None if s.get("groups_test") is None else np.asarray(s["groups_test"]),
+        "train_groups": train_groups,
     }
 
 
@@ -425,6 +432,7 @@ def load_data(name: str, cfg: HarnessConfig, splits: Any = None) -> _Data:
         y_std=std,
         synthetic=raw["synthetic"],
         test_groups=raw.get("test_groups"),
+        train_groups=raw.get("train_groups"),
     )
 
 
@@ -691,9 +699,18 @@ class _CnnRow:
         if self.complete_only:
             rows = rows[np.isfinite(y).all(axis=1)]
         gen = torch.Generator().manual_seed(ctx.seed)
-        perm = rows[torch.randperm(len(rows), generator=gen).numpy()]
-        n_val = max(8, int(round(VAL_FRACTION * len(perm))))
-        val, train = np.sort(perm[:n_val]), perm[n_val:]
+        groups = ctx.data.train_groups
+        if groups is None:
+            perm = rows[torch.randperm(len(rows), generator=gen).numpy()]
+            n_val = max(8, int(round(VAL_FRACTION * len(perm))))
+            val, train = np.sort(perm[:n_val]), perm[n_val:]
+        else:
+            # Early stopping on whole simulations: maps of one simulation share their
+            # targets, so a row-wise split would validate on near-copies of training rows.
+            uniq = np.unique(groups[rows])
+            uniq = uniq[torch.randperm(len(uniq), generator=gen).numpy()]
+            held = np.isin(groups[rows], uniq[: max(1, int(round(VAL_FRACTION * len(uniq))))])
+            val, train = np.sort(rows[held]), rows[~held]
         opt = torch.optim.AdamW(self.model.parameters(), lr=b.lr, weight_decay=b.weight_decay)
         best, best_state, wait, epochs = math.inf, copy.deepcopy(self.model.state_dict()), 0, 0
         for epoch in range(b.max_epochs):
@@ -724,7 +741,12 @@ class _CnnRow:
                     break
         self.model.load_state_dict(best_state)
         self.model.eval()
-        return {"Epochs": epochs, "BestValLoss": round(best, 4), "NTrainRows": len(rows)}
+        return {
+            "Epochs": epochs,
+            "BestValLoss": round(best, 4),
+            "NTrainRows": len(rows),
+            "ValSplit": "row" if groups is None else "simulation",
+        }
 
     def context(self, part: str, rows: np.ndarray | None) -> Tensor:
         if part not in self.contexts:
@@ -876,18 +898,53 @@ def _cnn_copula_spline(ctx: _Ctx2) -> _Fitted:
 
 
 # --------------------------------------------------------------- baseline
-def _unconditional(ctx: _Ctx2) -> _Fitted:
-    y = ctx.data.y["train"].astype(np.float64)
+def em_gaussian(
+    y: np.ndarray, max_iter: int = 200, tol: float = 1e-8
+) -> tuple[np.ndarray, np.ndarray, int]:
+    """Maximum-likelihood mean and covariance of rows with missing entries (EM).
+
+    ``y`` ``[n, d]`` with ``NaN`` for missing entries (assumed missing at random).
+    Each E-step replaces the missing entries of a row by their conditional mean
+    given its observed entries and adds their conditional covariance; returns
+    ``(mean, covariance, iterations)``. Complete data converge in one step.
+    """
+    y = np.asarray(y, dtype=np.float64)
+    n, d = y.shape
+    obs = np.isfinite(y)
     mean = np.nanmean(y, axis=0)
-    d = y.shape[1]
-    cov = np.empty((d, d))
-    for i in range(d):
-        for j in range(i, d):
-            both = np.isfinite(y[:, i]) & np.isfinite(y[:, j])
-            r = (y[both, i] - mean[i]) * (y[both, j] - mean[j])
-            cov[i, j] = cov[j, i] = float(r.mean()) if both.any() else 0.0
-    vals, vecs = np.linalg.eigh(cov)
-    cov = (vecs * np.clip(vals, 1e-6, None)) @ vecs.T
+    cov = np.diag(np.nanvar(y, axis=0) + 1e-9)
+    patterns, inverse = np.unique(obs, axis=0, return_inverse=True)
+    inverse = inverse.reshape(-1)
+    it = 0
+    for it in range(1, max_iter + 1):
+        filled = np.where(obs, y, 0.0)
+        extra = np.zeros((d, d))
+        for k, pat in enumerate(patterns):
+            rows = np.flatnonzero(inverse == k)
+            miss = ~pat
+            if not miss.any():
+                continue
+            if pat.any():
+                gain = np.linalg.solve(cov[np.ix_(pat, pat)], cov[np.ix_(pat, miss)]).T
+                resid = y[np.ix_(rows, np.flatnonzero(pat))] - mean[pat]
+                filled[np.ix_(rows, np.flatnonzero(miss))] = mean[miss] + resid @ gain.T
+                cond = cov[np.ix_(miss, miss)] - gain @ cov[np.ix_(pat, miss)]
+            else:
+                filled[np.ix_(rows, np.flatnonzero(miss))] = mean[miss]
+                cond = cov[np.ix_(miss, miss)]
+            extra[np.ix_(miss, miss)] += len(rows) * cond
+        new_mean = filled.mean(axis=0)
+        centred = filled - new_mean
+        new_cov = (centred.T @ centred + extra) / n
+        delta = max(float(np.abs(new_mean - mean).max()), float(np.abs(new_cov - cov).max()))
+        mean, cov = new_mean, new_cov
+        if delta < tol:
+            break
+    return mean, cov, it
+
+
+def _unconditional(ctx: _Ctx2) -> _Fitted:
+    mean, cov, iters = em_gaussian(ctx.data.y["train"])
     chol = _t(np.linalg.cholesky(cov), ctx.dev)
     loc = _t(mean, ctx.dev)
     data = ctx.data
@@ -896,7 +953,7 @@ def _unconditional(ctx: _Ctx2) -> _Fitted:
         n = len(data.y[part]) if rows is None else len(rows)
         return GaussianJoint(loc.expand(n, -1), chol)
 
-    return _Fitted(make, gaussian=True, notes=_NOTES[_BASELINE])
+    return _Fitted(make, gaussian=True, info={"EMIterations": iters}, notes=_NOTES[_BASELINE])
 
 
 # -------------------------------------------------------------- evaluation
@@ -1038,9 +1095,17 @@ def _masked_block(ctx: _Ctx2, f: _Fitted) -> dict[str, Any]:
     for name, score in _score_set(pred, b).items():
         if not score.supports_mask or (name == "Density" and not pred.exact_marginals):
             continue
-        region = JointConformal(score, ALPHA).calibrate(pred_cal, y_cal, mask=m_cal).region(pred)
+        conf = JointConformal(score, ALPHA).calibrate(pred_cal, y_cal, mask=m_cal)
+        region = conf.region(pred)
         covered = region.contains(y, mask=m)
         out[f"Coverage90Masked_{name}"] = float(covered.double().mean())
+        # A score that saturates (the masked Mahalanobis score is a chi-square CDF, which
+        # rounds to 1 for large distances) can tie at the threshold: a threshold at the
+        # score's maximum makes the region the whole space.
+        thr = conf.thresholds_.reshape(-1)[0]
+        cal_scores = score.score(pred_cal, y_cal, mask=m_cal)
+        out[f"ThresholdMasked_{name}"] = float(thr)
+        out[f"TiedAtThresholdMasked_{name}"] = float((cal_scores >= thr).double().mean())
         out[f"LogVolume90Masked_{name}"] = _volume(region, b.volume_samples)[0]
         if name == "Mahalanobis":
             by_mask = coverage_by_mask(covered.cpu(), m.cpu())

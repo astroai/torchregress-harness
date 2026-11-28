@@ -140,6 +140,8 @@ def test_complete_and_masked_metrics(toy_rows: list[dict]) -> None:
             assert np.isfinite(row["NLLMasked"]) and np.isfinite(row["NLLMaskedPerTarget"])
         assert "Coverage90Masked_Mahalanobis" in row, name
         assert row["NTestGroups"] >= 2 and 0 < row["Coverage90ClusterSE_Mahalanobis"] < 0.2, name
+        assert 0.0 <= row["TiedAtThresholdMasked_Mahalanobis"] <= 1.0, name
+        assert np.isfinite(row["ThresholdMasked_Mahalanobis"]), name
         assert row["NMaskPatterns"] >= 2
         assert row["AlwaysObserved"] == ["log_amplitude", "log_size"]
 
@@ -186,6 +188,10 @@ def test_routes_go_through_the_joint_api(toy_rows: list[dict]) -> None:
         assert by[name]["NRecalComplete"] >= 20
     assert by["embed_JointRegressor_energy"]["HasDensity"] is False
     assert by["embed_JointRegressor_auto"]["Backbone"].startswith("resnet18")
+    assert {by[m]["ValSplit"] for m in ("cnn_Gaussian", "cnn_Flow", "cnn_CopulaSpline")} == {
+        "simulation"
+    }
+    assert by[_BASELINE]["EMIterations"] >= 2
 
 
 def test_method_groups_split_the_rows(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -213,6 +219,26 @@ def test_cluster_se_matches_the_binomial_error_for_singleton_clusters() -> None:
     blocks = torch.tensor([True] * 90 + [False] * 10)
     assert _cluster_se(blocks, np.arange(100) // 10) > 2.5 * se
     assert _cluster_se(covered, None) is None
+
+
+def test_em_gaussian_recovers_the_moments_under_missingness() -> None:
+    from suites.image.image_joint import em_gaussian
+
+    rng = np.random.default_rng(3)
+    cov = np.array([[1.0, 0.8, 0.3], [0.8, 1.0, 0.5], [0.3, 0.5, 1.0]])
+    y = rng.multivariate_normal([1.0, -1.0, 0.0], cov, size=20000)
+    mean_c, cov_c, it_c = em_gaussian(y)
+    assert it_c <= 2
+    assert np.allclose(mean_c, y.mean(axis=0)) and np.allclose(cov_c, np.cov(y.T, bias=True))
+    # Missing at random: the third target is hidden when the first is large.
+    y_mis = y.copy()
+    y_mis[y[:, 0] > 1.5, 2] = np.nan
+    y_mis[rng.random(len(y)) < 0.2, 1] = np.nan
+    mean, est, _ = em_gaussian(y_mis)
+    assert np.allclose(mean, [1.0, -1.0, 0.0], atol=0.04)
+    assert np.allclose(est, cov, atol=0.05)
+    # Dropping incomplete rows is biased here (the hidden entries depend on target 0).
+    assert abs(np.nanmean(y_mis[:, 2]) - 0.0) > 0.05
 
 
 def test_failed_method_does_not_drop_the_rest(monkeypatch: pytest.MonkeyPatch) -> None:
