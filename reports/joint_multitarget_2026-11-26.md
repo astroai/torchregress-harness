@@ -13,7 +13,7 @@ changes listed in section 2.
 **Read this first.**
 
 - Sections 1 to 4.4 are one seed each, on five library commits, as the work went along.
-  Section 4.5 re-runs all 25 jobs for three seeds on one commit (`6dcd066`): read it
+  Section 4.5 re-runs all 25 jobs for three seeds on one commit (`741d1f2`): read it
   first for any comparison, and findings 9 and 10 for what it changes. In the one-seed
   sections, differences smaller than the standard errors quoted in the result files
   (`NLLGapSE`, about 0.02 to 0.04 nats on the 3- and 4-target synthetic designs) are not
@@ -115,13 +115,14 @@ changes listed in section 2.
    on the 16-target real set; on the two small real sets it is second to fourth. Against
    sbi and pzflow it has the best log score in every seed on five of six real sets. Its
    weak points are stable too: the energy score on `mt_enb` and `mt_scm20d`, coverage on
-   `mt_jura` with 19 conformal rows (0.74 to 0.99), and the price-cap set.
+   `mt_jura` with 19 conformal rows (0.74 to 0.99), and the price-cap set (0.181 against
+   0.158 for sbi's NSF).
 10. **A log score can hide absurd draws (section 4.6).** On `mt_rf1`, seed 2, the default
-   had the best log score of 15 rows and the worst energy score of 16, 70 times its value in
-   the other seeds, because a mixture component of small weight had an unbounded
+   had the best log score of 15 rows and the worst finite energy score, 70 times its value
+   in the other seeds, because a mixture component of small weight had an unbounded
    spread. Library `9420ed4` bounds mixture components by the range of the training
    targets: the energy score is back to 0.09 in every seed, at a cost of 0.12 nats of
-   log score on that set.
+   log score on that set, and section 4.5 is on the bounded library.
 
 ## 2. What these runs changed in the library
 
@@ -157,8 +158,6 @@ worse (0.70 to 1.0 nats against 0.32).
 - **Energy score on `mt_scm20d` and `mt_enb`**: the default is second or third on log
   score and far down on the energy score in every seed (section 4.5; on `mt_scm20d` 279
   against 237 for the quantile-marginal rows and 226 for engression); not diagnosed.
-- **The mixture bound on the other jobs**: section 4.6 re-ran one job; the three-seed
-  tables of section 4.5 predate the bound for every row with a mixture head.
 - **Fit time of the default at scale**: 95 minutes on a million rows with one copy per
   head; three copies are now the default.
 - **Small samples**: finding 7; cross-fitting steadies coverage but not density.
@@ -930,15 +929,17 @@ pinball-trained marginals draw better than the rows chosen by log score, whateve
 dependence model. The targets are in their own units, so a few large-scale targets weigh
 most in that score.
 
-### 4.5 Three seeds on one library (`6dcd066`)
+### 4.5 Three seeds on one library (`741d1f2`)
 
-Runs `release_20261127_0903`, `_0904`, `_0905`, `_0907` (tabular group) and `_0908`
+Runs `release_20261127_1545`, `_1546`, `_1547`, `_1549` (tabular group) and `_1550`
 (foundation models): the 25 jobs of the four suites for seeds 0, 1 and 2, harness
-`d231e87`, 1,000 test rows in `joint_regression`. Cells are the mean over the seeds with
+`c299262`, 1,000 test rows in `joint_regression`. Cells are the mean over the seeds with
 [minimum, maximum]; a count in brackets marks a cell with fewer than three finite values.
 Everything above this section is one seed, on five different library commits; where the
-two disagree, this section is the one to read. One baseline row failed once
-(`torch_MVN_MLP` on `mt_rf1`, seed 1: non-finite log densities).
+two disagree, this section is the one to read. It replaces a first three-seed run on
+library `6dcd066` (this report at harness commit `981b2af`), made before the bound on
+mixture components of section 4.6; section 4.6 says what the bound changed. One baseline
+row failed once (`torch_MVN_MLP` on `mt_rf1`, seed 1: non-finite log densities).
 
 Reading, three seeds:
 
@@ -950,38 +951,38 @@ Reading, three seeds:
    second to fourth (`mt_enb`: 3, 3, 4; `mt_jura`: 3, 2, 3), behind the ensemble row and
    the cross-fitted row; on `mt_rf1` it is first once and second twice.
 2. **Regions.** The default's 90% region covers 0.88 to 0.91 on average on nine of the
-   ten sets (single seeds from 0.85 to 0.96) and 0.84 on `mt_jura` (0.74 to 0.99 over
-   the seeds, 19 conformal rows). The cross-fitted row covers 0.96 to 0.97 on both small
+   ten sets (single seeds from 0.85 to 0.96) and 0.85 on `mt_jura` (0.74 to 0.99 over
+   the seeds, 19 conformal rows). The cross-fitted row covers 0.94 to 0.97 on both small
    sets in every seed.
 3. **Energy score in `joint_regression`.** The default is first to third on the
-   synthetic designs, but 15th and 16th of 29 rows on `mt_enb` in two seeds and 14th to
-   17th on `mt_scm20d`, where engression (226) and the quantile-marginal rows (237)
-   are ahead of it (279) and of the ensemble row (260).
+   synthetic designs and first or second on `mt_rf1`, but 15th of 29 rows on `mt_enb` in
+   two seeds and 14th to 17th on `mt_scm20d`, where engression (226) and the
+   quantile-marginal rows (237) are ahead of it (279) and of the ensemble row (260).
 4. **`density_parity`.** `JointRegressor()` has the best log score in every seed on five
    of the six sets. On `california_housing`, the set with the price cap (section 4.3), it
-   is second, first and fourth (0.165 against 0.158 for sbi's nflows NSF on average,
-   inside the spread over seeds). On the energy score it is first or second on four sets
-   in every seed and third on `mt_scm20d` behind pzflow in every seed; on `mt_rf1` it is
-   first, sixth and last, which section 4.6 explains.
+   is second, first and fourth (0.181 against 0.158 for sbi's nflows NSF on average,
+   inside the spread over seeds). On the energy score it is first or second on five sets
+   in every seed and third on `mt_scm20d`, behind pzflow, in every seed.
 5. **`marginal_ratio`.** `MarginalRatioEstimator` and `JointRegressor` on the interest
-   parameters stay within 0.010 nats of the exact marginal posterior in every seed and
-   design; sbi's NPE is at 0.012 to 0.036 and NRE-C at 0.002 to 0.032. NRE-C trains in 39
-   to 76 s on average, `JointRegressor` in 160 to 237 s, `MarginalRatioEstimator` in 421
-   to 685 s.
+   parameters stay within 0.011 nats of the exact marginal posterior in every seed and
+   design; sbi's NPE is at 0.012 to 0.036 and NRE-C at 0.002 to 0.032. NRE-C trains in 37
+   to 82 s on average, `JointRegressor` in 167 to 244 s, `MarginalRatioEstimator` in 518
+   to 637 s.
 6. **`fm_multitarget`.** With KumoTabular marginals the ladder's choice improves on
-   independent targets on the two larger sets in every seed (`mt_scm20d`: -8.54 against
-   -7.65; `mt_rf1`: -27.97 against -26.81) and changes nothing on the two small ones; a
-   spline flow trained from scratch on the same rows is at -1.74 and -14.08.
+   independent targets on the two larger sets in every seed (`mt_scm20d`: -8.54
+   against -7.65; `mt_rf1`: -27.97 against -26.81) and changes nothing on the two
+   small ones; a spline flow trained from scratch on the same rows is at -1.74 and
+   -14.08.
 
 **joint_regression, synthetic designs: log-score gap to the oracle, mean [min, max] over seeds (nats)**
 
 | Method | joint_gauss_xcorr | joint_nongauss | joint_heavy_tail | joint_missing | joint_nuisance_d8 | joint_nuisance_d32 |
 |:--|:-:|:-:|:-:|:-:|:-:|:-:|
-| tr_JointRegressor_auto | 0.20 [0.20, 0.22] | 0.32 [0.28, 0.38] | 0.34 [0.29, 0.39] | 0.27 [0.24, 0.30] | 0.67 [0.63, 0.74] | 3.34 [3.26, 3.45] |
+| tr_JointRegressor_auto | 0.20 [0.20, 0.22] | 0.32 [0.28, 0.38] | 0.34 [0.29, 0.40] | 0.27 [0.24, 0.30] | 0.67 [0.63, 0.74] | 3.34 [3.26, 3.45] |
 | tr_JointRegressor_gaussian | 0.32 [0.29, 0.36] | 0.80 [0.74, 0.92] | 1.35 [1.22, 1.42] | 0.37 [0.35, 0.42] | 1.54 [1.50, 1.59] | 15.19 [15.04, 15.29] |
 | tr_JointRegressor_mixture | 0.38 [0.37, 0.40] | 0.51 [0.48, 0.53] | 0.78 [0.65, 0.90] | 0.48 [0.44, 0.52] | 1.32 [1.01, 1.52] | 25.40 [24.74, 25.85] |
 | tr_JointRegressor_flow | 0.35 [0.34, 0.37] | 0.45 [0.38, 0.53] | 0.58 [0.55, 0.60] | 0.58 [0.53, 0.68] | 1.17 [1.14, 1.20] | 4.23 [3.92, 4.39] |
-| tr_JointRegressor_sklar | 0.42 [0.40, 0.44] | 0.50 [0.46, 0.57] | 0.70 [0.63, 0.81] | 0.59 [0.58, 0.60] | 2.81 [2.31, 3.12] | 11.00 [8.40, 12.78] |
+| tr_JointRegressor_sklar | 0.42 [0.40, 0.44] | 0.50 [0.46, 0.57] | 0.70 [0.63, 0.81] | 0.59 [0.58, 0.60] | 2.81 [2.31, 3.12] | 11.01 [8.40, 12.78] |
 | adapter_DensityEnsemble | 0.25 [0.22, 0.27] | 0.29 [0.25, 0.34] | 0.38 [0.35, 0.43] | 0.44 [0.40, 0.49] | 0.80 [0.79, 0.81] | 2.91 [2.77, 3.04] |
 | adapter_GaussianMarginals | 0.56 [0.53, 0.58] | 0.88 [0.82, 1.00] | 1.77 [1.60, 2.00] | 0.73 [0.60, 0.83] | 2.07 [1.80, 2.46] | 6.21 [5.84, 6.43] |
 | adapter_CopulaSpline | 0.36 [0.32, 0.38] | 0.67 [0.62, 0.73] | 0.67 [0.62, 0.77] | 0.42 [0.34, 0.51] | 1.44 [1.40, 1.51] | 10.27 [10.19, 10.42] |
@@ -992,12 +993,12 @@ Reading, three seeds:
 
 | Method | mt_enb | mt_jura | mt_rf1 | mt_scm20d |
 |:--|:-:|:-:|:-:|:-:|
-| tr_JointRegressor_auto | 2.43 [2.22, 2.61] | 5.85 [5.69, 6.02] | 6.70 [6.24, 6.95] | 86.79 [86.64, 87.01] |
-| tr_JointRegressor_cv5 | 2.22 [2.01, 2.32] | 5.71 [5.69, 5.76] | – | – |
+| tr_JointRegressor_auto | 2.41 [2.22, 2.52] | 5.85 [5.69, 6.02] | 6.81 [6.56, 6.99] | 86.79 [86.64, 87.01] |
+| tr_JointRegressor_cv5 | 2.26 [1.98, 2.47] | 5.71 [5.69, 5.76] | – | – |
 | tr_JointRegressor_gaussian | 3.36 [3.14, 3.64] | 7.58 [7.12, 8.27] | 11.73 [11.63, 11.81] | 92.38 [91.94, 92.67] |
-| tr_JointRegressor_mixture | 3.18 [2.96, 3.37] | 6.41 [6.18, 6.83] | 9.64 [9.40, 9.82] | 93.66 [92.99, 94.24] |
+| tr_JointRegressor_mixture | 3.07 [2.88, 3.37] | 6.41 [6.18, 6.83] | 9.44 [9.11, 9.63] | 93.66 [92.99, 94.24] |
 | tr_JointRegressor_flow | 2.73 [2.23, 3.29] | 6.27 [6.14, 6.48] | 9.88 [8.44, 11.39] | 88.25 [87.77, 88.61] |
-| tr_JointRegressor_sklar | 3.34 [3.22, 3.53] | 6.34 [6.16, 6.57] | 7.30 [7.16, 7.42] | 91.44 [91.37, 91.50] |
+| tr_JointRegressor_sklar | 3.22 [3.04, 3.40] | 6.34 [6.16, 6.57] | 7.29 [7.20, 7.37] | 91.44 [91.37, 91.50] |
 | adapter_DensityEnsemble | 1.91 [1.59, 2.08] | 5.75 [5.58, 5.97] | 8.46 [5.81, 10.06] | 86.53 [86.18, 86.92] |
 | adapter_GaussianMarginals | 3.98 [3.57, 4.19] | 7.01 [6.51, 7.62] | 1.0e+07 [28.14, 1.7e+07] | 106.3 [105.3, 108.3] |
 | adapter_CopulaSpline | 2.81 [2.66, 3.06] | 6.01 [5.88, 6.20] | 1.9e+17 [15.37, 5.7e+17] | 89.87 [89.33, 90.33] |
@@ -1009,12 +1010,12 @@ Reading, three seeds:
 | Method | joint_gauss_xcorr | joint_nongauss | joint_heavy_tail | joint_missing | joint_nuisance_d8 | joint_nuisance_d32 | mt_enb | mt_jura | mt_rf1 | mt_scm20d |
 |:--|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | oracle_truth | 0.394 [0.387, 0.398] | 834.5 [818.3, 845.4] | 0.820 [0.795, 0.865] | 0.388 [0.386, 0.392] | 1.365 [1.350, 1.381] | 2.577 [2.561, 2.586] | – | – | – | – |
-| tr_JointRegressor_auto | 0.407 [0.402, 0.411] | 853.4 [836.9, 862.8] | 0.842 [0.815, 0.892] | 0.407 [0.405, 0.410] | 1.384 [1.371, 1.404] | 2.601 [2.578, 2.623] | 1.37 [1.22, 1.47] | 3.99 [3.69, 4.15] | 3.32 [2.97, 3.93] | 278.9 [270.7, 290.2] |
-| tr_JointRegressor_cv5 | – | – | – | – | – | – | 1.34 [1.15, 1.52] | 3.79 [3.54, 3.96] | – | – |
+| tr_JointRegressor_auto | 0.408 [0.402, 0.411] | 853.4 [836.9, 862.8] | 0.842 [0.815, 0.892] | 0.407 [0.405, 0.410] | 1.384 [1.371, 1.404] | 2.601 [2.577, 2.623] | 1.38 [1.22, 1.54] | 3.98 [3.69, 4.13] | 3.10 [3.08, 3.13] | 278.9 [270.7, 290.2] |
+| tr_JointRegressor_cv5 | – | – | – | – | – | – | 1.39 [1.16, 1.51] | 3.78 [3.54, 3.92] | – | – |
 | tr_JointRegressor_gaussian | 0.414 [0.406, 0.421] | 870.5 [855.4, 881.2] | 0.896 [0.872, 0.931] | 0.412 [0.410, 0.413] | 1.405 [1.396, 1.418] | 3.554 [3.363, 3.656] | 1.90 [1.82, 2.02] | 4.85 [4.22, 5.48] | 7.26 [7.13, 7.48] | 424.7 [415.0, 441.2] |
-| tr_JointRegressor_mixture | 0.420 [0.416, 0.422] | 864.5 [846.1, 875.6] | 0.872 [0.850, 0.915] | 0.418 [0.414, 0.421] | 1.414 [1.396, 1.435] | 2.670 [2.631, 2.698] | 1.93 [1.85, 2.02] | 4.11 [4.05, 4.19] | 37.09 [4.79, 101.6] | 345.5 [338.2, 351.7] |
+| tr_JointRegressor_mixture | 0.420 [0.416, 0.422] | 864.5 [846.1, 875.6] | 0.872 [0.850, 0.915] | 0.418 [0.414, 0.421] | 1.414 [1.396, 1.435] | 2.670 [2.631, 2.698] | 1.85 [1.67, 2.02] | 4.11 [4.05, 4.19] | 5.20 [4.51, 6.48] | 345.5 [338.2, 351.7] |
 | tr_JointRegressor_flow | 0.417 [0.408, 0.422] | 870.0 [852.0, 880.8] | 0.857 [0.829, 0.902] | 0.421 [0.414, 0.427] | 1.410 [1.393, 1.420] | 2.636 [2.617, 2.659] | 1.49 [0.95, 2.08] | 4.33 [3.92, 4.60] | 4.42 [4.27, 4.69] | 300.2 [278.3, 317.5] |
-| tr_JointRegressor_sklar | 0.421 [0.412, 0.428] | 869.3 [854.7, 880.6] | 0.872 [0.840, 0.924] | 0.421 [0.418, 0.426] | 1.441 [1.425, 1.460] | 2.681 [2.660, 2.705] | 1.94 [1.90, 1.96] | 4.74 [4.10, 5.20] | 3.26 [3.19, 3.42] | 283.6 [274.4, 294.3] |
+| tr_JointRegressor_sklar | 0.421 [0.412, 0.428] | 869.3 [854.7, 880.6] | 0.872 [0.840, 0.924] | 0.421 [0.418, 0.426] | 1.441 [1.425, 1.460] | 2.681 [2.660, 2.704] | 1.87 [1.76, 1.95] | 4.74 [4.10, 5.20] | 3.25 [3.21, 3.29] | 283.6 [274.4, 294.3] |
 | adapter_DensityEnsemble | 0.409 [0.398, 0.415] | 848.6 [834.4, 858.6] | 0.842 [0.815, 0.888] | 0.410 [0.406, 0.413] | 1.387 [1.375, 1.401] | 2.599 [2.591, 2.610] | 0.98 [0.89, 1.09] | 3.74 [3.46, 3.98] | 3.34 [2.76, 3.76] | 260.1 [252.2, 275.5] |
 | adapter_GaussianMarginals | 0.420 [0.412, 0.424] | 870.0 [854.5, 881.2] | 0.853 [0.821, 0.906] | 0.427 [0.422, 0.430] | 1.433 [1.422, 1.449] | 2.644 [2.608, 2.664] | 1.39 [1.17, 1.77] | 4.52 [4.42, 4.63] | 4.97 [3.21, 6.06] | 245.0 [242.7, 247.3] |
 | adapter_CopulaSpline | 0.418 [0.410, 0.422] | 873.5 [853.0, 886.7] | 0.866 [0.836, 0.923] | 0.417 [0.407, 0.426] | 1.390 [1.379, 1.406] | 2.757 [2.725, 2.809] | 1.72 [1.52, 1.96] | 3.96 [3.76, 4.17] | 8.38 [3.90, 10.63] | 358.4 [350.4, 369.8] |
@@ -1027,29 +1028,29 @@ Reading, three seeds:
 
 | Dataset | log-score rank (seeds 0, 1, 2) | best log score | energy-score rank | best energy score | region coverage | interest-pair coverage |
 |:--|:-:|:-:|:-:|:-:|:-:|:-:|
-| joint_gauss_xcorr | 1, 1, 1 | tr_JointRegressor_auto | 1, 3, 1 | tr_JointRegressor_auto, adapter_DensityEnsemble | 0.906 [0.887, 0.918] | – |
+| joint_gauss_xcorr | 1, 1, 1 | tr_JointRegressor_auto | 1, 3, 1 | tr_JointRegressor_auto, adapter_DensityEnsemble | 0.903 [0.880, 0.918] | – |
 | joint_nongauss | 2, 2, 2 | adapter_DensityEnsemble | 3, 3, 2 | adapter_DensityEnsemble | 0.900 [0.879, 0.912] | – |
-| joint_heavy_tail | 1, 1, 1 | tr_JointRegressor_auto | 2, 2, 3 | engression, adapter_DensityEnsemble | 0.883 [0.869, 0.900] | – |
+| joint_heavy_tail | 1, 1, 1 | tr_JointRegressor_auto | 2, 2, 3 | engression, adapter_DensityEnsemble | 0.885 [0.875, 0.900] | – |
 | joint_missing | 1, 1, 1 | tr_JointRegressor_auto | 2, 1, 1 | tr_JointRegressor_energy, tr_JointRegressor_auto | 0.886 [0.854, 0.902] | – |
 | joint_nuisance_d8 | 1, 1, 1 | tr_JointRegressor_auto | 1, 1, 2 | tr_JointRegressor_auto, adapter_DensityEnsemble | 0.885 [0.874, 0.895] | 0.883 [0.867, 0.907] |
-| joint_nuisance_d32 | 2, 2, 2 | adapter_DensityEnsemble | 1, 2, 2 | tr_JointRegressor_auto, adapter_DensityEnsemble | 0.886 [0.882, 0.894] | 0.895 [0.884, 0.902] |
-| mt_enb | 3, 3, 4 | adapter_DensityEnsemble | 3, 15, 16 | adapter_DensityEnsemble, tr_JointRegressor_flow | 0.900 [0.864, 0.955] | – |
-| mt_jura | 3, 2, 3 | tr_JointRegressor_cv5, adapter_DensityEnsemble | 6, 2, 4 | tr_JointRegressor_cv5, adapter_DensityEnsemble | 0.843 [0.736, 0.986] | – |
-| mt_rf1 | 1, 2, 2 | tr_JointRegressor_auto, adapter_MixtureMarginals, adapter_DensityEnsemble | 1, 6, 2 | tr_JointRegressor_auto, adapter_MixtureMarginals, adapter_DensityEnsemble | 0.891 [0.880, 0.903] | – |
+| joint_nuisance_d32 | 2, 2, 2 | adapter_DensityEnsemble | 1, 2, 2 | tr_JointRegressor_auto, adapter_DensityEnsemble | 0.888 [0.883, 0.894] | 0.889 [0.884, 0.898] |
+| mt_enb | 3, 3, 4 | adapter_DensityEnsemble | 3, 15, 15 | adapter_DensityEnsemble, tr_JointRegressor_flow | 0.900 [0.870, 0.955] | – |
+| mt_jura | 3, 2, 3 | tr_JointRegressor_cv5, adapter_DensityEnsemble | 6, 2, 4 | tr_JointRegressor_cv5, adapter_DensityEnsemble | 0.847 [0.736, 0.986] | – |
+| mt_rf1 | 1, 2, 2 | tr_JointRegressor_auto, adapter_MixtureMarginals, adapter_DensityEnsemble | 1, 1, 2 | tr_JointRegressor_auto, adapter_DensityEnsemble | 0.914 [0.898, 0.936] | – |
 | mt_scm20d | 2, 2, 2 | adapter_DensityEnsemble | 17, 14, 16 | engression | 0.898 [0.891, 0.906] | – |
 
 **joint_regression, cross-fitted row on the small sets: 90% region coverage and median log volume, mean [min, max]**
 
 | Method | mt_enb | mt_jura |
 |:--|:-:|:-:|
-| tr_JointRegressor_auto | 0.900 [0.864, 0.955] / 2.49 [2.17, 2.86] | 0.843 [0.736, 0.986] / 5.95 [5.13, 7.31] |
-| tr_JointRegressor_cv5 | 0.965 [0.955, 0.974] / 2.55 [2.36, 2.68] | 0.963 [0.958, 0.972] / 6.42 [6.29, 6.49] |
+| tr_JointRegressor_auto | 0.900 [0.870, 0.955] / 2.51 [2.26, 2.86] | 0.847 [0.736, 0.986] / 6.00 [5.13, 7.31] |
+| tr_JointRegressor_cv5 | 0.955 [0.942, 0.961] / 2.57 [2.32, 2.71] | 0.958 [0.944, 0.972] / 6.39 [6.23, 6.47] |
 
 **density_parity: NLL on standardised targets, mean [min, max] over seeds**
 
 | Method | california_housing | energy_efficiency | mt_enb | mt_jura | mt_rf1 | mt_scm20d |
 |:--|:-:|:-:|:-:|:-:|:-:|:-:|
-| torchregress_JointRegressor | 0.165 [0.134, 0.224] | -2.671 [-2.832, -2.506] | -2.838 [-2.905, -2.731] | 1.332 [1.282, 1.413] | -17.697 [-18.031, -17.311] | -3.638 [-3.819, -3.340] |
+| torchregress_JointRegressor | 0.181 [0.150, 0.221] | -2.752 [-2.832, -2.613] | -2.814 [-2.869, -2.731] | 1.332 [1.282, 1.413] | -17.580 [-17.686, -17.513] | -3.638 [-3.819, -3.339] |
 | sbi_NSF | 0.158 [0.122, 0.214] | -1.361 [-1.489, -1.171] | -1.525 [-1.858, -1.302] | 1.748 [1.424, 2.034] | -13.807 [-17.125, -7.339] | -2.236 [-2.361, -2.149] |
 | sbi_zuko_NSF | 0.231 [0.184, 0.265] | -1.361 [-1.505, -1.289] | -1.434 [-1.668, -1.176] | 1.658 [1.540, 1.844] | -15.194 [-16.031, -13.576] | -2.278 [-2.456, -2.004] |
 | sbi_NPE_NSF | 0.252 [0.227, 0.276] | -1.591 [-1.609, -1.563] | -1.649 [-1.735, -1.604] | 1.890 [1.808, 1.991] | -10.475 [-12.177, -7.417] | -0.351 [-0.553, -0.155] |
@@ -1065,7 +1066,7 @@ Reading, three seeds:
 
 | Method | california_housing | energy_efficiency | mt_enb | mt_jura | mt_rf1 | mt_scm20d |
 |:--|:-:|:-:|:-:|:-:|:-:|:-:|
-| torchregress_JointRegressor | 0.219 [0.209, 0.231] | 0.113 [0.099, 0.124] | 0.099 [0.086, 0.116] | 0.528 [0.519, 0.537] | 2.272 [0.089, 6.628] | 0.899 [0.891, 0.905] |
+| torchregress_JointRegressor | 0.222 [0.215, 0.231] | 0.105 [0.093, 0.124] | 0.096 [0.095, 0.097] | 0.528 [0.519, 0.537] | 0.089 [0.086, 0.091] | 0.899 [0.891, 0.905] |
 | sbi_NSF | 0.236 [0.222, 0.248] | 0.230 [0.220, 0.247] | 0.226 [0.206, 0.237] | 0.590 [0.552, 0.663] | 0.207 [0.098, 0.412] | 0.900 [0.873, 0.928] |
 | sbi_zuko_NSF | 0.240 [0.229, 0.247] | 0.220 [0.208, 0.234] | 0.219 [0.211, 0.230] | 0.574 [0.554, 0.602] | 0.145 [0.114, 0.197] | 0.933 [0.914, 0.961] |
 | sbi_NPE_NSF | 0.241 [0.233, 0.252] | 0.220 [0.218, 0.223] | 0.214 [0.207, 0.220] | 0.584 [0.565, 0.616] | 0.352 [0.285, 0.468] | 1.239 [1.226, 1.257] |
@@ -1083,9 +1084,9 @@ Reading, three seeds:
 |:--|:-:|:-:|:-:|:-:|
 | california_housing | 2, 1, 4 | sbi_NSF, torchregress_JointRegressor | 1, 1, 2 | torchregress_JointRegressor, pzflow_NSF |
 | energy_efficiency | 1, 1, 1 | torchregress_JointRegressor | 1, 1, 1 | torchregress_JointRegressor |
-| mt_enb | 1, 1, 1 | torchregress_JointRegressor | 2, 1, 1 | torchregress_BPF, torchregress_JointRegressor |
+| mt_enb | 1, 1, 1 | torchregress_JointRegressor | 1, 1, 1 | torchregress_JointRegressor |
 | mt_jura | 1, 1, 1 | torchregress_JointRegressor | 2, 1, 2 | pzflow_NSF, torchregress_JointRegressor |
-| mt_rf1 | 1, 1, 1 | torchregress_JointRegressor | 1, 6, 16 | torchregress_JointRegressor, sbi_NSF, torchregress_NSF |
+| mt_rf1 | 1, 1, 1 | torchregress_JointRegressor | 1, 2, 1 | torchregress_JointRegressor, torchregress_BPF |
 | mt_scm20d | 1, 1, 1 | torchregress_JointRegressor | 3, 3, 3 | pzflow_NSF |
 
 **marginal_ratio: log-score gap to the exact marginal posterior (nats), mean [min, max] over seeds**
@@ -1093,7 +1094,7 @@ Reading, three seeds:
 | Method | mr_linear_p4 | mr_linear_p16 | mr_linear_p64 | mr_linear_p256 | mr_nonlinear_p16 |
 |:--|:-:|:-:|:-:|:-:|:-:|
 | tr_MarginalRatioEstimator | 0.001 [-0.003, 0.004] | 0.004 [0.001, 0.006] | 0.001 [-0.001, 0.002] | 0.003 [0.001, 0.005] | 0.008 [0.004, 0.010] |
-| tr_JointRegressor | -0.001 [-0.002, 0.001] | 0.002 [-0.001, 0.004] | 0.002 [0.001, 0.003] | 0.004 [0.000, 0.007] | 0.008 [0.007, 0.010] |
+| tr_JointRegressor | -0.001 [-0.002, 0.001] | 0.002 [-0.001, 0.004] | 0.002 [0.001, 0.003] | 0.004 [0.000, 0.007] | 0.008 [0.006, 0.010] |
 | sbi_NPE | 0.018 [0.016, 0.020] | 0.022 [0.019, 0.026] | 0.016 [0.012, 0.019] | 0.015 [0.013, 0.018] | 0.032 [0.029, 0.036] |
 | sbi_NRE_C | 0.008 [0.002, 0.015] | 0.008 [0.003, 0.016] | 0.007 [0.005, 0.011] | 0.005 [0.002, 0.009] | 0.027 [0.023, 0.032] |
 
@@ -1101,11 +1102,11 @@ Reading, three seeds:
 
 | Method | mr_linear_p4 | mr_linear_p16 | mr_linear_p64 | mr_linear_p256 | mr_nonlinear_p16 |
 |:--|:-:|:-:|:-:|:-:|:-:|
-| tr_MarginalRatioEstimator | 490 [362, 719] | 421 [362, 486] | 451 [257, 649] | 504 [391, 700] | 685 [405, 917] |
-| tr_JointRegressor | 182 [161, 221] | 164 [159, 168] | 160 [152, 170] | 173 [153, 192] | 237 [211, 272] |
-| sbi_NPE | 94 [82, 113] | 80 [71, 95] | 75 [64, 86] | 79 [64, 102] | 119 [94, 151] |
-| sbi_NRE_C | 76 [52, 100] | 61 [53, 76] | 69 [58, 87] | 39 [35, 43] | 58 [42, 74] |
-| tr_JointRatio | 379 [279, 449] | 395 [277, 459] | 486 [367, 624] | 545 [468, 665] | 990 [931, 1043] |
+| tr_MarginalRatioEstimator | 637 [468, 958] | 628 [350, 916] | 535 [252, 712] | 591 [510, 723] | 518 [338, 784] |
+| tr_JointRegressor | 177 [168, 190] | 178 [168, 187] | 173 [166, 182] | 167 [158, 183] | 244 [204, 298] |
+| sbi_NPE | 92 [80, 114] | 69 [66, 70] | 76 [63, 91] | 77 [62, 101] | 106 [98, 120] |
+| sbi_NRE_C | 82 [48, 126] | 57 [52, 63] | 67 [55, 85] | 37 [35, 39] | 48 [42, 57] |
+| tr_JointRatio | 463 [371, 576] | 539 [402, 696] | 575 [374, 776] | 703 [607, 827] | 628 [563, 667] |
 
 **fm_multitarget / mt_enb: negative log density, mean [min, max] over seeds**
 
@@ -1127,9 +1128,9 @@ Reading, three seeds:
 
 | Row | KumoTabular | LightGBM | TabICL | TabularMLP |
 |:--|:-:|:-:|:-:|:-:|
-| tr_Sklar+Independence | -26.81 [-27.27, -26.55] | -14.12 [-14.90, -13.63] | -25.27 [-26.15, -24.78] | -13.34 [-13.87, -12.53] |
-| tr_Sklar+GaussianCopula | -26.81 [-27.27, -26.55] | -14.46 [-15.20, -14.01] | -25.27 [-26.15, -24.79] | -13.58 [-14.11, -12.75] |
-| tr_Sklar+LadderSelected | -27.97 [-28.43, -27.70] | -15.89 [-16.67, -15.34] | -25.49 [-26.39, -25.00] | -15.34 [-15.94, -14.65] |
+| tr_Sklar+Independence | -26.81 [-27.27, -26.55] | -14.12 [-14.90, -13.63] | -25.27 [-26.14, -24.80] | -13.34 [-13.87, -12.53] |
+| tr_Sklar+GaussianCopula | -26.81 [-27.27, -26.55] | -14.46 [-15.20, -14.01] | -25.27 [-26.14, -24.80] | -13.58 [-14.11, -12.75] |
+| tr_Sklar+LadderSelected | -27.97 [-28.43, -27.70] | -15.89 [-16.67, -15.34] | -25.49 [-26.38, -25.00] | -15.34 [-15.94, -14.65] |
 
 **fm_multitarget / mt_scm20d: negative log density, mean [min, max] over seeds**
 
@@ -1146,10 +1147,11 @@ Reading, three seeds:
 | torchregress_NSF | -1.52 [-1.91, -1.00] | 1.63 [1.55, 1.74] | -14.08 [-14.81, -12.72] | -1.74 [-1.96, -1.57] |
 | torchregress_MDN | -0.78 [-1.19, -0.42] | 1.95 [1.76, 2.09] | 23.47 [-13.06, 89.67] | 1.14 [0.65, 1.79] |
 
-### 4.6 Absurd draws from mixture components (found in section 4.5, fixed in library `9420ed4`)
+### 4.6 Absurd draws from mixture components (found by the first three-seed run, fixed in library `9420ed4`)
 
-On `density_parity / mt_rf1` the default has the best log score in every seed of section
-4.5 and an energy score of 6.63 in seed 2, against 0.09 in the other two. The cause is one
+In the first three-seed run (library `6dcd066`) the default had, on
+`density_parity / mt_rf1`, the best log score in every seed and an energy score of 6.63
+in seed 2, against 0.09 in the other two. The cause is one
 of the stacked mixture-density copies (6.6% of the stack's weight): on a test row whose
 feature lies 178 standard deviations out it gave draws 17,000 standard deviations away,
 and on ordinary rows 1 to 2% of its draws were beyond 100. A mixture component of small
@@ -1172,7 +1174,7 @@ of the training targets (mean and average variance). The same job on that commit
 | fit (s), `6dcd066` | 337 | 286 | 348 |
 | fit (s), `9420ed4` | 332 | 391 | 470 |
 
-For comparison, four other rows of the three-seed run (library `6dcd066`; they do not depend on the change):
+For comparison, four other rows of the same job (they do not depend on the change):
 
 | Row | NLL, seeds 0, 1, 2 | energy score, seeds 0, 1, 2 |
 |:--|:-:|:-:|
@@ -1185,9 +1187,28 @@ With the bound the default keeps the best log score in every seed (by 0.4 to 1.1
 the next row) and has the best energy score in two seeds and the second best in one
 (0.090 against 0.087 for the Bernstein flow in seed 1). Its log score is 0.12 nats worse on
 average than without the bound and varies less over the seeds (a range of 0.17 against
-0.72). The bound was not re-run on the other 24 jobs: their rows that contain a mixture
-head (`tr_JointRegressor_auto`, `tr_JointRegressor_mixture`, the Sklar rows with mixture
-marginals) are those of `6dcd066`.
+0.72).
+
+Over all 75 jobs, the two three-seed runs (library `6dcd066` and `741d1f2`) share 3,291 finite
+log-score and energy-score values; 3,211 of them agree to 0.1% and 80 differ. The
+79 differences in rows that contain a mixture head or mixture marginals are the bound's:
+
+| Row | values that changed | mean change in negative log density (positive is worse) | mean change in energy score | largest change |
+|:--|:-:|:-:|:-:|:--|
+| density_parity / torchregress_JointRegressor | 18 | +0.023 | -0.822 | ES on `mt_rf1`, seed 2: 6.628 to 0.086 |
+| joint_regression / adapter_MixtureMarginals | 17 | -17.430 | +1.758 | NLL on `mt_rf1`, seed 0: 292.649 to 116.457 |
+| joint_regression / tr_JointRegressor_auto | 13 | +0.040 | -0.105 | ES on `mt_rf1`, seed 1: 3.930 to 3.097 |
+| joint_regression / tr_JointRegressor_cv5 | 8 | +0.048 | +0.020 | ES on `mt_enb`, seed 2: 1.344 to 1.491 |
+| joint_regression / tr_JointRegressor_mixture | 8 | -0.232 | -23.983 | ES on `mt_rf1`, seed 2: 101.650 to 4.608 |
+| joint_regression / tr_JointRegressor_sklar | 15 | -0.036 | -0.047 | ES on `mt_enb`, seed 2: 1.962 to 1.764 |
+
+Averaged over every job and seed, the default's log score moves by +0.009 nats in
+`joint_regression` (30 values) and by +0.013 in `density_parity` (18 values): the bound
+costs or gains little outside `mt_rf1`. No rank of the default on the log score changes
+in either suite.
+
+One value outside those rows differs: `tr_Sklar+ConditionalGaussianCopula+TabICL` in `fm_multitarget` on `mt_rf1`, seed 1 (NLL 14.24 to 10.15).
+It contains no mixture head and is not explained; it is a foundation-model row computed on a GPU.
 
 ## 5. Reproduce
 
@@ -1204,7 +1225,7 @@ without the three pure-flow rows. Result files:
 `/arc/projects/astroai/torchregress/harness/runs/<run>/<group>/`.
 
 Sections 4.5 and 4.6 (the 16- and 32-target jobs are launched one seed per run so that no
-session runs longer than about two hours):
+session runs longer than about two hours; the last line is the single-row check of 4.6):
 
 ```bash
 FLEX=1 RUN_GROUPS="tabular" SEEDS=0,1,2 TAB_REPLICAS=10 JOINT_MAX_TEST=1000 \
