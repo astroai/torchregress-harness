@@ -33,7 +33,9 @@ nonlinear mean, x-dependent scale; train / recalibration / calibration / test
 
 Real multi-target sets (no oracle): ``mt_enb``, ``mt_jura``, ``mt_rf1``,
 ``mt_scm20d`` (OpenML copies of MULAN; at most 1000 test rows).  The
-calibration and recalibration splits are carved from the training split.
+calibration and recalibration splits are carved from the training split; the
+outer train/test split follows the seed under ``run_all.py --vary-split``
+(repeated random splits) and is the loader's fixed default otherwise.
 
 Rows (same training budget for every trained row: the estimator defaults,
 hidden (128, 128), at most 300 epochs, patience 30, batch 256; on a training split
@@ -467,10 +469,15 @@ def make_data(design: JointDesign, cfg: HarnessConfig) -> dict[str, dict[str, np
 
 
 def load_real(name: str, cfg: HarnessConfig) -> dict[str, dict[str, np.ndarray]]:
-    """A real multi-target set: train split carved into train / recal / cal, test capped."""
+    """A real multi-target set: train split carved into train / recal / cal, test capped.
+
+    The outer train/test split is the loader's default unless ``cfg.split_seed`` is set
+    (``run_all.py --vary-split`` / ``--split-seed``: repeated random splits).
+    """
     from harness.datasets import load_dataset
 
-    splits = load_dataset(name)
+    split_kw = {} if cfg.split_seed is None else {"seed": int(cfg.split_seed)}
+    splits = load_dataset(name, **split_kw)
     X = np.asarray(splits["X_train"], dtype=np.float32)
     Y = np.asarray(splits["y_train"], dtype=np.float32)
     Xte = np.asarray(splits["X_test"], dtype=np.float32)

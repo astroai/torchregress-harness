@@ -15,6 +15,7 @@
 #   FLEX=1 scripts/canfar_launch_release.sh launch      # flexible CPU/RAM slices (queue-friendly)
 #   RUN_GROUPS="fm image" scripts/canfar_launch_release.sh launch   # only some groups
 #   JOINT_MAX_TEST=1000 ... launch   # joint_regression: score at most 1000 test rows per job
+#   VARY_SPLIT=1 SEEDS=0,1,...,9 ... launch   # repeated random splits (one per seed)
 #
 # Needs: `canfar` CLI already logged in (`canfar auth login`) and both forks pushed
 # (the script checks; sessions get the code from /arc, not from GitHub).  HF_TOKEN is optional (TabICL / sdm / TabPFN weights
@@ -116,6 +117,9 @@ set_env_args() {
   [ "${WITH_TABPFN:-0}" = 1 ] && ENV_ARGS+=(-e "TORCHREGRESS_HARNESS_WITH_TABPFN=1")
   [ -n "${TABPFN_TOKEN:-}" ] && ENV_ARGS+=(-e "TABPFN_TOKEN=$TABPFN_TOKEN")
   [ "${ALL_GPU:-0}" = 1 ] && ENV_ARGS+=(-e "USE_GPU=1")
+  # VARY_SPLIT=1: the train/test split of registry datasets follows the seed
+  # (run_all.py --vary-split; repeated random splits for the evaluation protocol).
+  [ "${VARY_SPLIT:-0}" = 1 ] && ENV_ARGS+=(-e "VARY_SPLIT=1")
   # RERUN_SUITES=image_conformal,image_robust: overwrite those suites' existing
   # artifacts (comma-separated: canfar word-splits env values).
   [ -n "${RERUN_SUITES:-}" ] && ENV_ARGS+=(-e "RERUN_SUITES=$RERUN_SUITES")

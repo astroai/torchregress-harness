@@ -7,7 +7,7 @@ import inspect
 
 import numpy as np
 import pytest
-from tools.run_all import _split_seed_for
+from tools.run_all import _config_split_seed, _split_seed_for
 
 from harness.datasets import DATASET_REGISTRY, load_dataset
 
@@ -46,3 +46,34 @@ def test_split_seed_changes_the_test_rows() -> None:
     assert a["X_test"].shape == b["X_test"].shape
     assert not np.array_equal(a["X_test"], b["X_test"])
     np.testing.assert_array_equal(a["X_test"], again["X_test"])
+
+
+def test_config_split_seed_follows_the_flags() -> None:
+    assert _config_split_seed(_args(seed=3)) is None
+    assert _config_split_seed(_args(seed=3, vary_split=True)) == 3
+    assert _config_split_seed(_args(seed=3, split_seed=7)) == 7
+
+
+def test_joint_regression_real_sets_follow_the_split_seed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``joint_regression`` loads its real sets itself: the split seed must reach the loader."""
+    from suites.tabular import joint_regression as jr
+
+    import harness.datasets as datasets
+    from harness import HarnessConfig
+
+    seen: list[dict[str, object]] = []
+
+    def fake_load(name: str, **kw: object) -> dict[str, np.ndarray]:
+        seen.append(dict(kw))
+        rng = np.random.default_rng(int(kw.get("seed", 42)))  # type: ignore[call-overload]
+        x = rng.normal(size=(200, 3)).astype(np.float32)
+        y = rng.normal(size=(200, 2)).astype(np.float32)
+        return {"X_train": x[:160], "y_train": y[:160], "X_test": x[160:], "y_test": y[160:]}
+
+    monkeypatch.setattr(datasets, "load_dataset", fake_load)
+    fixed = jr.load_real("mt_enb", HarnessConfig(seed=0))
+    a = jr.load_real("mt_enb", HarnessConfig(seed=0, split_seed=5))
+    b = jr.load_real("mt_enb", HarnessConfig(seed=0, split_seed=6))
+    assert seen == [{}, {"seed": 5}, {"seed": 6}]
+    assert not np.array_equal(a["test"]["x"], b["test"]["x"])
+    assert fixed["test"]["x"].shape == a["test"]["x"].shape
