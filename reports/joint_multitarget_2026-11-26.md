@@ -22,6 +22,9 @@ changes listed in section 2.
   point model `location="mse"` against the same rows without it on all ten
   `joint_regression` sets, and the smaller batch on small sets, which the harness now
   applies to every trained row. On `mt_enb` and `mt_jura` it supersedes 4.2 and 4.5.
+- Section 4.8 (2026-11-28) is about cost and correctness rather than ranking: the ratio
+  estimator's negatives per row, the repeated-target columns of `density_parity`, the
+  first CUDA run of the library tests, and why the 3-flow ensemble row stays ahead.
 - `joint_regression` scores at most 1,000 test rows per job (`JOINT_MAX_TEST=1000`).
 - `joint_regression / mt_scm20d` (16 targets) did not finish in these runs. It is in
   section 4.4, from a later run on library `a5c0d71`, together with the re-runs of the
@@ -169,19 +172,31 @@ worse (0.70 to 1.0 nats against 0.32).
   been measured, and the default trains no flow head there.
 - **Marginals at many targets**: the default's Sklar member chooses mixture marginals at
   32 targets where Gaussian ones are 0.1 nats per target better (finding 6).
-- **Energy score on `mt_scm20d` and `mt_enb`**: the default is second or third on log
-  score and far down on the energy score in every seed (section 4.5; on `mt_scm20d` 279
-  against 237 for the quantile-marginal rows and 226 for engression); not diagnosed.
-- **Fit time of the default at scale**: 95 minutes on a million rows with one copy per
-  head; three copies are now the default.
-- **Small samples**: finding 7; cross-fitting steadies coverage but not density.
-- **`marginal_ratio` training time**: `MarginalRatioEstimator` takes 340 to 670 s where
-  sbi's NRE-C takes 40 to 100 s at the same accuracy on the linear designs.
-- **Coverage on `joint_nuisance_d8`**: 0.878 at a nominal 0.90 for the default's full
-  region (about two standard errors low); to be checked over seeds.
-- **Repeated target values**: section 4.3. The suite should report a jittered log score
-  next to the raw one. The library has no model for atoms (a censoring cap, rounding),
-  which is what such targets call for; a continuous density can only spike on them.
+- **Energy score on `mt_scm20d`**: diagnosed (section 4.7): the heads' centres are less
+  accurate than a squared-error network's. On `mt_enb` the smaller batch fixed it (1.38 to
+  0.81, second or third of 33 rows). On `mt_scm20d` `location="mse"` brings every head to
+  about 240 (the default from 279) at a cost of 1.0 nats of log score, so the default
+  keeps 279; engression's 226 is still the best there.
+- **Fit time of the default at scale** (section 4.9): on a million rows and a GPU slice,
+  1 h 41 min with one copy per head and 2 h 53 min with three (the default), for 0.04
+  nats. The Sklar head takes a third to a half of it; its flow dependence rung, which
+  keeps improving with rows, takes 26 to 29 minutes. No change adopted: a learning rate
+  scaled with the batch (8e-3 instead of 2e-3) made the fit no shorter and 0.17 nats
+  worse (section 4.9).
+- **Small samples**: finding 7; cross-fitting steadies coverage but not density; the
+  smaller batch (section 4.7) moved the default to second or third on both small sets.
+- **`marginal_ratio` training time**: diagnosed (section 4.8): the cost is the number of
+  negatives per row. `n_negatives=16` trains 4 to 10 times faster with 50,000 simulations
+  at the same accuracy but overfits with 10,000 simulations and 64 parameters, so the
+  default (half the batch) stays and the docs say when to lower it.
+- **Coverage on `joint_nuisance_d8`**: over three seeds (section 4.7) 0.888, 0.897 and
+  0.869 for the default's region, mean 0.885 at a nominal 0.90, about 1.5 standard errors
+  low; no further check.
+- **Repeated target values**: section 4.3. The suite now reports `ShareTiedRows` and
+  `NLLUntied` next to the raw log score (section 4.8; on `mt_enb` half the test rows
+  repeat a training value). The library has no model for atoms (a censoring cap,
+  rounding), which is what such targets call for; a continuous density can only spike
+  on them.
 - **pzflow on sample scores**: best energy score on `mt_scm20d` and `mt_jura` and best
   variogram score on `mt_scm20d`, with poor densities; not diagnosed.
 
@@ -1321,6 +1336,88 @@ use the estimator, and their code did not change): log score -2.75 to -3.10 on
 `energy_efficiency`, -2.81 to -3.16 on `mt_enb` and 1.33 to 1.21 on `mt_jura` (means
 over three seeds), the best of the 15 rows of section 4.5 in every seed on all three
 sets; energy score 0.105 to 0.081, 0.096 to 0.075 and 0.527 to 0.519.
+
+### 4.8 Ratio estimator cost, repeated target values, CUDA (2026-11-28)
+
+**Negatives per row in `MarginalRatioEstimator`.** Its training took 340 to 670 s where
+sbi's NRE-C takes 40 to 100 s (section 3). A head scores `B (K + 1)` pairs per batch, and
+the default `K` is half the batch (128). Through the suite's own code on a laptop CPU
+(50,000 simulations, batches of 256, at most 200 epochs, patience 20):
+
+| Design, seed | K = 16: gap to exact (SE), train s | K = 32 | K = 128 (default) |
+|:--|:-:|:-:|:-:|
+| `mr_linear_p16`, 0 | 0.0051, 41 | – | 0.0015, 299 |
+| `mr_linear_p16`, 1 | 0.0035 (0.0018), 34 | 0.0079 (0.0023), 81 | 0.0057 (0.0020), 202 |
+| `mr_nonlinear_p16`, 0 | 0.0149 (0.0043), 54 | 0.0168 (0.0041), 129 | 0.0101 (0.0036), 518 |
+
+`K = 16` is 4 to 10 times faster at a gap larger by 0.002 nats on average, within the
+standard errors, with similar posterior mean errors (0.065 to 0.073 against 0.067 to
+0.069 posterior standard deviations), spreads, energy distances and coverage.
+With 10,000 simulations and 64 parameters (the library test's problem, default training
+budget) it overfitted early: best validation loss at the fifth epoch and a ratio
+normalised to 0.90, against 1.01 for `K = 128`. The default stays; the docstring and
+`docs/losses/nre.md` say a smaller `K` is safe with a large simulation budget (library
+`1b5b649`).
+
+**Repeated target values in `density_parity`.** Rows with a density now report
+`ShareTiedRows` (test rows with a target equal to a training value) and `NLLUntied` (the
+NLL of the other rows), harness `79c02ce`. Locally, seed 0, `JointRegressor()`: on `mt_enb`
+52% of the test rows repeat a training value and the log score is -3.11 against -2.62 on
+the others; on `mt_jura` 75% and 1.23 against 1.13.
+
+**CUDA.** `scripts/ci_cuda.sh` ran for the first time, on a CANFAR GPU (an H100 NVL MIG
+`1g.12gb` slice, torch 2.14.1, CUDA 12.9). On library `23be338` the 751 CPU–CUDA parity
+tests of every loss and metric passed and the full suite on CUDA failed 9 of 6,349
+tests, all joint tests comparing the estimator's outputs (on CUDA by default) with CPU
+tensors. With those tests fixed (library `00c56fe`, run on its tree `86fbf8b`) both
+steps pass: 751 parity tests, and 6,349 passed and 7 skipped on CUDA
+(`reports/cuda/20261128_86fbf8b.txt` in the library). This is the "CPU–CUDA equality for
+every loss and metric" criterion of the 0.4 roadmap.
+
+**Why the 3-flow ensemble row stays ahead on three sets.** On `joint_nongauss`,
+`joint_nuisance_d32` and `mt_scm20d` the default is second to `adapter_DensityEnsemble`
+by 0.03, 0.43 and 0.26 nats (section 4.5). The architectures are the same (SiLU encoder,
+three spline transforms, 64-64 conditioners); the estimator trains its three flow copies
+on 75% of the rows it is given and keeps the rest for its own validation, recalibration
+and conformal splits, while the hand-written row trains each member on 85% with its own
+early-stopping split and fits its mixture weights on the suite's separate rows. That is
+the price of a self-contained estimator, not a defect.
+
+
+### 4.9 The default's fit at a million rows (library `23be338`, 2026-11-28)
+
+`JointRegressor()` on `synthetic_multitarget_big` (6 targets, 20 features; 940,000
+training rows after its own splits, batch 4096), profiled per training call on one
+CANFAR GPU session, an H100 NVL MIG `1g.12gb` slice (a seventh of the card), with
+`n_members` 3 (the default) and 1. The profiler (a scratch script, every `train` call
+timed) ran on harness `db10d4e`'s data loader; the test log score is in raw units on the
+first 2,000 test rows, so it compares the two runs and not the table of section 4.1.
+
+| Part | 3 copies | 1 copy | epochs (of 230 steps) |
+|:--|:-:|:-:|:-:|
+| Gaussian head | 652 s | 117 s | 63 to 139 |
+| mixture head | 2,540 s | 707 s | 184 to 261 |
+| Sklar: quantile and mixture engines | 429 s | 363 s | 82 to 144 |
+| Sklar: three out-of-fold engines | 523 s | 424 s | 86 to 168 |
+| Sklar: conditional copula, mixture and flow rungs | 2,437 s | 2,539 s | 83 to 300 |
+| flow head | 3,805 s | 1,878 s | 80 to 199 |
+| total | 10,405 s | 6,036 s | |
+| stacking weights flow, Sklar, mixture, Gaussian | 0.82, 0.18, 0, 0 | 0.66, 0.28, 0.06, 0 | |
+| test log score (2,000 rows, raw units) | 6.758 | 6.796 | |
+
+- The mixture dependence rung stops at its 300-epoch cap in both runs (best epoch 292
+  and 294): with this much data the networks keep improving for hundreds of epochs.
+- The flow dependence rung takes 26 to 29 minutes. Fitted to more rows its held-out
+  score keeps improving (a laptop check on 25,000, 100,000 and 400,000 rows of the same
+  design, normal scores from the empirical marginals: 2.59, 2.19 and 1.98 nats, standard
+  errors 0.02), so subsampling its rows would cost accuracy.
+- Three copies still pay at this size (0.04 nats, about the 0.05 to 0.08 of 4,000 rows),
+  for 1.7 times the fit. The Gaussian and mixture heads end with no weight here, but
+  only the stacking on validation rows can tell; the library documents
+  `n_members=1` for a 42% shorter fit.
+- A learning rate scaled up with the batch (`lr=8e-3`, one copy; the dependence rungs
+  keep their own rate) did not shorten the fit (6,177 s) and lowered the test log score
+  by 0.17 nats (6.962 against 6.796): not adopted.
 
 ## 5. Reproduce
 

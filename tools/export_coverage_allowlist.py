@@ -48,6 +48,8 @@ _CALIB_QUANTILE = (
 _TTA_INTERNAL = "low-level helper called inside covered adapters (ShiftFactoredPredictiveTransport, Gaussian label-shift correction)"
 _CLASSIFICATION = "classification-only test-time helper; regression suites have no use for it"
 
+_PPI_EE = "prediction-powered estimating-equation API added to torchregress on 2026-11-28; no harness suite yet"
+
 ALLOWLIST: dict[str, str] = {
     # ------------------------------------------------------------------ losses
     "BaseLoss": _BASE,
@@ -185,6 +187,23 @@ ALLOWLIST: dict[str, str] = {
     "flatten_adaptation_parameters": "parameter-collection utility for user adaptation loops; no behaviour to score",
     "gaussian_moments_from_binned_probabilities": "inverse map used inside correct_gaussian_predictions_for_label_shift (covered)",
     # --------------------------------------------------------------- inference
+    # Prediction-powered estimating equations and population distributions (torchregress
+    # 8b5a254, 5f329fb): no harness suite yet (suites/tabular/ppi.py covers the mean, OLS
+    # and quantile intervals); their correctness is in the library tests.
+    "EstimatingEquationPPI": _PPI_EE,
+    "PPIEstimate": _PPI_EE,
+    "PPIRegion": _PPI_EE,
+    "block_folds": _PPI_EE,
+    "cross_fit_predict": _PPI_EE,
+    "DistributionPPI": _PPI_EE,
+    "DistributionEstimate": _PPI_EE,
+    "cross_fit_density_ratio": _PPI_EE,
+    "grid_expectation": _PPI_EE,
+    # Exact projections used by DistributionPPI (5f329fb).
+    "active_set_qp": _PPI_EE,
+    "project_monotone_cdf": _PPI_EE,
+    "project_simplex": _PPI_EE,
+    "project_simplex_euclidean": _PPI_EE,
     "OrthogonalEstimate": _RESULT,
     "median_heuristic_bandwidth": "bandwidth rule called inside random_fourier_features(bandwidth='median') (covered by orthogonal_inference)",
     # ------------------------------------------------------------------ models
