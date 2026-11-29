@@ -7,6 +7,9 @@ seed and job; a directory is searched for ``*.json``)::
     python tools/protocol_stats.py runs/<tag>/tabular/ --suite joint_regression \\
         --metrics NLL ES VS CRPS --json-out stats.json --md-out stats.md --cd-dir figs/
 
+A re-run of some rows on the same seeds is compared with the original by naming it
+``DIR::@after``: its methods get the suffix and pair with the original rows by seed.
+
 For every (dataset, metric) the tool reports each method's mean over splits and its
 standard error, and compares every method with the best one (lowest mean) by a paired
 test on the per-split scores:
@@ -126,15 +129,25 @@ def _failed(row: Mapping[str, Any]) -> bool:
     )
 
 
-def _paths(inputs: Iterable[Path]) -> list[Path]:
-    out: list[Path] = []
-    for p in inputs:
-        out.extend(sorted(p.rglob("*.json")) if p.is_dir() else [p])
+def _paths(inputs: Iterable[Path | str]) -> list[tuple[Path, str]]:
+    """Files to read, each with the suffix to append to its method names.
+
+    An input ``DIR::@after`` appends ``@after`` to the methods of every file under
+    ``DIR``, so a re-run of some rows on the same seeds pairs with the original rows
+    (a before/after comparison on identical splits).
+    """
+    out: list[tuple[Path, str]] = []
+    for item in inputs:
+        text = str(item)
+        path_text, _, suffix = text.partition("::")
+        p = Path(path_text)
+        files = sorted(p.rglob("*.json")) if p.is_dir() else [p]
+        out.extend((f, suffix) for f in files)
     return out
 
 
 def load_scores(
-    paths: Sequence[Path],
+    paths: Sequence[Path | tuple[Path, str]],
     metrics: Sequence[str],
     suite: str | None = None,
     include: str | None = None,
@@ -144,7 +157,8 @@ def load_scores(
     inc = re.compile(include) if include else None
     exc = re.compile(exclude) if exclude else None
     out: dict[str, dict[Key, list[Score]]] = {m: defaultdict(list) for m in metrics}
-    for path in paths:
+    for entry in paths:
+        path, suffix = entry if isinstance(entry, tuple) else (entry, "")
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
@@ -166,7 +180,7 @@ def load_scores(
                 continue
             if exc is not None and exc.search(short):
                 continue
-            key = (row_suite, str(row.get("Dataset", "?")), short)
+            key = (row_suite, str(row.get("Dataset", "?")), short + suffix)
             for metric in metrics:
                 value = _finite(row.get(metric))
                 if value is None:
@@ -536,7 +550,11 @@ def analyse(
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("inputs", nargs="+", type=Path, help="run JSON files or directories")
+    parser.add_argument(
+        "inputs",
+        nargs="+",
+        help="run JSON files or directories; DIR::suffix appends suffix to that run's methods",
+    )
     parser.add_argument("--suite", default=None, help="only rows of this suite")
     parser.add_argument("--metrics", nargs="+", default=list(DEFAULT_METRICS))
     parser.add_argument("--higher-better", nargs="*", default=[], help="metrics to maximise")

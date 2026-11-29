@@ -193,3 +193,21 @@ def test_wilcoxon_against_the_top_method_is_holm_adjusted() -> None:
     raw_far = stats.wilcoxon([1.0 + i for i in range(10)], zero_method="zsplit").pvalue
     assert rank.wilcoxon_vs_top["far"] >= raw_far
     assert rank.wilcoxon_vs_top["far"] < 0.05 < rank.wilcoxon_vs_top["near"]
+
+
+def test_suffixed_rerun_pairs_with_the_original_rows(tmp_path: Path) -> None:
+    before, after = tmp_path / "before", tmp_path / "after"
+    before.mkdir()
+    after.mkdir()
+    _write_runs(before)
+    _write_runs(after)
+    scores = load_scores(
+        [*sorted(before.glob("*.json")), *[(p, "@after") for p in sorted(after.glob("*.json"))]],
+        ["NLL"],
+    )
+    methods = {key[2] for key in scores["NLL"]}
+    assert {"good", "good@after"} <= methods
+    code = main(
+        [str(before), f"{after}::@after", "--metrics", "NLL", "--md-out", str(tmp_path / "s.md")]
+    )
+    assert code == 0 and "good@after" in (tmp_path / "s.md").read_text()
