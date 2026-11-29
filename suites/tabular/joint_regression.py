@@ -58,7 +58,7 @@ down to 16, for every trained row -- ``small_data_batch``, the floor that
   the row of the same method without the prefix (same split, seed and budget).
 * ``ladder_{Independence,AffineIndependence,SchaakeShuffle,GaussianCopula,
   AffineGaussianCopula,ConditionalGaussianCopula,MixtureDependence,
-  FlowDependence}`` (the
+  FlowDependence,VineCopula}`` (the
   affine rungs also fit a location and scale of each normal score) -- one ``QuantileNetworkEngine``
   fitted once (standardised targets, as ``JointRegressor`` does), out-of-fold
   normal scores over 3 folds, then one row per dependence rung joined to the
@@ -66,6 +66,10 @@ down to 16, for every trained row -- ``small_data_batch``, the floor that
   on a 15% validation split is recorded in ``ChosenRung`` and Notes.  This
   answers "how much does modelling dependence add over independent
   marginals, and which is the cheapest rung that captures it".
+  ``VineCopula`` is a comparator from the statistics literature, not a library
+  rung: a regular vine of parametric pair copulas (pyvinecopulib, families chosen
+  by AIC; ``suites/tabular/_vine.py``), unconditional, fitted on the same scores
+  and left out of ``select_dependence``.
 * ``adapter_{Gaussian,Binned,Sample}Marginals`` -- the same quantile-network
   marginals re-expressed by each adapter (Gaussian from the 16/50/84%
   quantiles, bins on the quantile knots, 200 inverse-CDF draws) with the
@@ -259,6 +263,7 @@ from torchregress.models import GaussianCopulaSplineHead
 from harness.core import set_harness_seed
 from harness.devices import current_device
 from harness.runners import HarnessConfig, HarnessRunner
+from suites.tabular._vine import VineDependence
 from suites.tabular.density_parity import _scores as draw_scores
 from suites.tabular.multivariate_intervals import _MultiOutputMLP, _train_sls_early_stop
 
@@ -776,7 +781,11 @@ _RUNGS = (
     "ConditionalGaussianCopula",
     "MixtureDependence",
     "FlowDependence",
+    "VineCopula",
 )
+#: Rungs that are harness comparators, not library rungs: fitted on the same scores but
+#: left out of ``select_dependence``, so ``ChosenRung`` stays the library ladder's choice.
+_EXTERNAL_RUNGS = ("VineCopula",)
 
 
 def _ladder(ctx: _Ctx) -> dict[str, Any]:
@@ -834,9 +843,17 @@ def _ladder(ctx: _Ctx) -> dict[str, Any]:
     for rung in rungs.values():
         rung.fit(z_train, xs[z_rows])
     chosen, table = select_dependence(list(rungs.values()), z_val, xs[val])
+    # Harness comparators on the same scores; a failure (package absent) fails their row only.
+    external_errors: dict[str, BaseException] = {}
+    try:
+        vine = VineDependence(seed=seed).fit(z_train)
+        rungs["VineCopula"] = vine
+    except Exception as exc:  # noqa: BLE001 -- reported on the ladder_VineCopula row
+        external_errors["VineCopula"] = exc
     out = {
         "engine": engine,
         "rungs": rungs,
+        "external_errors": external_errors,
         "chosen": next(k for k, v in rungs.items() if v is chosen),
         "table": {k: round(v, 4) for k, v in table.items()},
         "stats": (xm, xsd, ym, ysd),
@@ -868,6 +885,8 @@ def _sklar_make(
 
 def _ladder_row(ctx: _Ctx, rung: str) -> _Fitted:
     lad = _ladder(ctx)
+    if rung in lad["external_errors"]:
+        raise lad["external_errors"][rung]
     dep = lad["rungs"][rung]
     info: dict[str, Any] = {
         "ChosenRung": lad["chosen"],
@@ -1776,6 +1795,7 @@ _LIBRARY = {
     "ngboost_MVN": "ngboost",
     "engression": "engression",
     "torch_MVN_MLP": "torch",
+    "ladder_VineCopula": "pyvinecopulib",
 }
 
 _NOTES = {

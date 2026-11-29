@@ -98,6 +98,8 @@ causal = [
 distributional = [
     "ngboost>=0.6.1",
     "laplace-torch>=0.5.1",
+    # Vine-copula comparator rung of joint_regression (suites/tabular/_vine.py).
+    "pyvinecopulib>=0.7",
 ]
 # Official Engression distributional-regression package (PyPI, torch-based).
 engression = [

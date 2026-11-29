@@ -49,7 +49,11 @@ SCHEMA = (
     "Notes",
 )
 DRAW_METRICS = ("ES", "VS", "CRPS", "DependenceErr", "PreRankMinHolmP", "PreRankMin", "NDraws")
-EXTERNAL = {"ngboost_MVN": "ngboost", "engression": "engression"}
+EXTERNAL = {
+    "ngboost_MVN": "ngboost",
+    "engression": "engression",
+    "ladder_VineCopula": "pyvinecopulib",
+}
 # Conformal tolerance: split-conformal coverage given n calibration rows has variance about
 # a(1 - a) / (n + 2) (a = 1 - ALPHA), and the empirical test coverage adds a(1 - a) / n_test.
 # Four standard deviations; with the smoke split (n = n_test = 250) that is +-0.107 around 0.9,
