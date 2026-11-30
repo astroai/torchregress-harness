@@ -25,7 +25,7 @@ classifiers = [
 ]
 keywords = ["pytorch", "regression", "benchmark", "harness", "comparison", "deep learning"]
 dependencies = [
-    "torchregress[flows]",
+    "torchregress",
     "torch",
     "numpy",
     "scikit-learn",
