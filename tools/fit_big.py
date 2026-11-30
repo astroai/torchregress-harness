@@ -15,9 +15,9 @@ import warnings
 
 import numpy as np
 import torch
-from harness.datasets import _load_synthetic_multitarget_big as load
-
 from torchregress.joint import JointRegressor
+
+from harness.datasets import _load_synthetic_multitarget_big as load
 
 N_TEST = 100_000
 PREDICT_CHUNK = 20_000
