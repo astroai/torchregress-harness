@@ -122,7 +122,7 @@ eight on `joint_regression` `mt_scm20d`; the comparison uses the shared splits.
 (* p < 0.05.) Every other row is identical to the baseline or differs by less than its
 standard error; no score worsens anywhere. Adopted (already on `main`).
 
-### 3.2 A8, a defensive component (library `75cc8cf`, branch `eval/defensive`)
+### 3.2 A8, a defensive component (library `75cc8cf`): adopted
 
 `JointRegressor(defensive=1e-3)` for `method="auto"`: the stacked predictive becomes
 `(1 - eps) p + eps q`, with `q` independent Student-t distributions (3 degrees of
@@ -142,9 +142,9 @@ splits, and against the baseline on all ten (`release_20261129_0123..0130`).
   the broad component.
 - **Against the adoption rule** (section 3 of the plan: no primary score worse by more
   than twice its paired SE on any development set) A8 fails, on the constant 0.001-nat
-  term and on the `joint_nongauss` energy score at 2.1 SE. **Decision pending** (the
-  maintainer's): adopt with the constant cost accepted, or try `eps = 1e-4` (cost 0.0001
-  nats), which needs a re-run.
+  term and on the `joint_nongauss` energy score at 2.1 SE.
+- **Decision (2026-11-30, maintainer): adopted**, the constant cost accepted as the price
+  of a bounded tail (library `7e820f5`).
 
 ## 4. Tried and rejected
 
