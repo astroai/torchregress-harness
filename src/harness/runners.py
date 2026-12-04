@@ -92,6 +92,9 @@ class HarnessConfig:
     standardize_targets: bool = True  # if True, StandardScaler on y_train/y_test
     output_dir: str = "results/latest"
     warmup_epochs: int = 20  # MSE warmup epochs before switching to MC (MSE_WarmupMC)
+    # Seed of the outer train/test split for suites that load their own data
+    # (``run_all.py --split-seed`` / ``--vary-split``); None keeps each loader's default.
+    split_seed: int | None = None
 
 
 def _is_missing_package(exc: ImportError) -> bool:

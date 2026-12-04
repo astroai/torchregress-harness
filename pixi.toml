@@ -37,6 +37,8 @@ timm = "*"
 rich = "*"
 # MINUIT reference for the likelihood_inference parity suite (MIGRAD/HESSE/MINOS).
 iminuit = ">=2.33"
+# Vine-copula comparator rung of joint_regression (suites/tabular/_vine.py).
+pyvinecopulib = ">=0.7"
 
 [feature.dev.dependencies]
 ruff = ">=0.6"

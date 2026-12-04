@@ -79,6 +79,13 @@ def _split_seed_for(dataset_name: str, args: argparse.Namespace) -> int | None:
     return int(wanted) if "seed" in params else None
 
 
+def _config_split_seed(args: argparse.Namespace) -> int | None:
+    """``HarnessConfig.split_seed``: the split seed for suites that load their own data."""
+    if args.split_seed is not None:
+        return int(args.split_seed)
+    return int(args.seed) if args.vary_split else None
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run torchregress-harness suites.")
     parser.add_argument(
@@ -255,6 +262,7 @@ def main() -> None:
         smoke=args.smoke,
         standardize_targets=args.standardize_targets,
         device=str(resolved_device),
+        split_seed=_config_split_seed(args),
     )
 
     # Run each suite on its supported datasets

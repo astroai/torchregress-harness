@@ -85,7 +85,7 @@ jobs:
         run: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 
       - name: Install package with extra (${{ matrix.extra }})
-        run: pip install -e ".[${{ matrix.extra }}]" -e "../torchregress[flows]"
+        run: pip install -e ".[${{ matrix.extra }}]" -e "../torchregress"
 
       # ------------------------------------------------------------------
       # Deliberately NOT CI'd (too heavy / flaky for CI runners):

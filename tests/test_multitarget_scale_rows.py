@@ -15,7 +15,7 @@ import numpy as np
 import pytest
 import suites.tabular.density_parity as density_parity
 from suites.tabular.conformal_density import ConformalDensitySuite
-from suites.tabular.density_parity import DensityParitySuite
+from suites.tabular.density_parity import DensityParitySuite, _tie_scores
 from suites.tabular.multivariate_intervals import MultivariateIntervalsSuite
 from suites.tabular.sbi_parity import _waldo_posterior_diagnostics
 from tools.release_jobs import jobs
@@ -144,3 +144,15 @@ def test_waldo_posterior_diagnostics() -> None:
     assert abs(good["Wald_Cov90_chi2"] - 0.9) < 0.1
     with pytest.raises(ValueError, match="needs >= 4 SBC cases"):
         _waldo_posterior_diagnostics(theta[:3], calibrated[:, :3])
+
+
+def test_tie_scores_split_the_nll_by_repeated_target_values() -> None:
+    y_train = np.array([[0.0, 1.0], [2.0, 3.0], [4.0, 5.0]])
+    y_test = np.array([[0.0, 9.0], [7.0, 8.0], [6.0, 5.0], [1.5, 2.5]])
+    lp = np.array([10.0, -1.0, 4.0, -3.0])
+    out = _tie_scores(y_train, y_test, lp)
+    assert out["ShareTiedRows"] == 0.5  # rows 0 and 2 repeat a training value
+    assert out["NLLUntied"] == 2.0  # -mean(-1, -3)
+    assert _tie_scores(y_train, y_test, None)["NLLUntied"] is None
+    no_ties = _tie_scores(y_train, y_test + 0.25, lp)
+    assert no_ties["ShareTiedRows"] == 0.0 and no_ties["NLLUntied"] == float(-lp.mean())
