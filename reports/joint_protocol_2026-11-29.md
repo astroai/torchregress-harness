@@ -196,7 +196,14 @@ Sklar route (0.17; mixture marginals, flow dependence rung).
 
 **Ten million rows** ran out of memory on the 12 GB slice (`lbig10m-20261129`): the Sklar
 route computed the normal scores of a whole cross-fitting fold (2 x 10^6 rows) at once.
-Library `439889b` scores the engines in chunks of 65,536 rows; the re-run is pending.
+Library `439889b` scores the engines in chunks of 65,536 rows. The re-run
+(`lbig10m-a8-20261130`, library `7e820f5` with the A8 defensive component, same slice)
+finished: fit 35,025 s (9.7 h, 8.8x the million-row fit for 10x the rows), peak GPU
+memory 8.39 GB; log densities of 100,000 test rows in 1.0 s, test NLL 6.729 ± 0.011
+(0.084 better than at 10^6). The stack again chose the flow head (weight 0.79) and the
+Sklar route (0.21; mixture marginals, flow dependence rung); validation log scores
+-6.750 (flow), -6.843 (Sklar), -7.056 (mixture), -8.591 (Gaussian). No warnings. The
+caching allocator logged one failed 1.1 GB allocation and recovered.
 
 ## 6. Reproduce
 
